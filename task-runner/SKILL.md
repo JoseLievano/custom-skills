@@ -30,8 +30,8 @@ which model does which job.
 | **Task identifier** | Yes | The task to run, e.g. `Task 3`, `Step 2.1`. "next" means the first task not marked done. |
 | **Needs verdict** | No | `yes` / `no`. Whether the operator wants videos to judge the result. When omitted, decide from the Task document (Step 6). |
 | **Review rounds** | No | How many review-and-fix rounds to run, as a whole number of 1 or more, e.g. "3 review cycles", "review twice", `review-rounds=2`. **Default: 1.** |
-| **Strategic model** | No | Model and effort for the strategic tier, e.g. "use Opus at max for strategic". Default `claudeAgent/claude-opus-5-5@high`. |
-| **Tactical model** | No | Model and effort for the tactical tier, e.g. "use DeepSeek Pro at max as tactical". Default `opencode/opencode-go/deepseek-v4.1-flash@max`. |
+| **Strategic model** | No | Model and effort for the strategic tier, e.g. "use Opus at max for strategic". Default `claudeAgent/claude-opus-5-6@high`. |
+| **Tactical model** | No | Model and effort for the tactical tier, e.g. "use DeepSeek Pro at max as tactical". Default `opencode/opencode-go/muse-ember-1.1@max`. |
 | **Stage overrides** | No | A specific model and effort for one stage, which wins over its tier, e.g. "use Sonnet at high just for the reviewer" or `reviewer=claudeAgent/claude-sonnet-5-5@high`. |
 
 **Never ask for the number of review rounds.** If the invocation does not give it, use
@@ -52,8 +52,8 @@ Models are written as `providerInstanceId/model@effort`. The stages fall into tw
 
 | Tier | Default |
 |------|---------|
-| Strategic | `claudeAgent/claude-opus-5-5@high` |
-| Tactical | `opencode/opencode-go/deepseek-v4.1-flash@max` |
+| Strategic | `claudeAgent/claude-opus-5-6@high` |
+| Tactical | `opencode/opencode-go/muse-ember-1.1@max` |
 
 ### Resolving each stage's model
 
@@ -106,9 +106,9 @@ effort goes into `target.options` under the effort option id that
 for `opencode`, `reasoningEffort` for `codex`. For example:
 
 ```
-opencode/opencode-go/deepseek-v4.1-flash@max
+opencode/opencode-go/muse-ember-1.1@max
 → target: { providerInstanceId: "opencode",
-            model: "opencode-go/deepseek-v4.1-flash",
+            model: "opencode-go/muse-ember-1.1",
             options: { variant: "max" } }
 ```
 
@@ -153,7 +153,7 @@ and verdict conversation stay together and do not crowd another session.
   model (the strategic tier, or a `runner` override — see "Resolving each stage's
   model"), then launch the runner thread with `t3_thread_launch`:
   - `modelSelection`: the runner model, e.g.
-    `{ instanceId: "claudeAgent", model: "claude-opus-5-5", options: { effort: "high" } }`.
+    `{ instanceId: "claudeAgent", model: "claude-opus-5-6", options: { effort: "high" } }`.
   - `title`: `<Task identifier> — <task title>`.
   - Workspace: the same project. If the Feature work is happening in a worktree, bind it
     with `workspaceStrategy: { type: "existing_worktree", worktreePath: <path> }`;
