@@ -1,0 +1,82 @@
+# Templates
+
+Fill in every `<placeholder>`. Finding threads and scheduled checks see only this text, so
+leave nothing for them to guess.
+
+## Launch message
+
+The `message` for `t3_thread_launch`. Always write the full finder list, even when it is the
+default one, so that every thread uses exactly what this run was set to. Include the
+constraints line only if there are any.
+
+```
+Use the bug-findings-solver skill in automatic mode on one finding.
+
+Mode: automatic. The user asked for this run: you decide, record, commit and settle without
+asking them.
+Repository: <absolute path> (branch <branch>)
+Bug Report: <absolute path>
+Parent document: <absolute path>
+Finding: <number>, "<title>" (<severity>)
+Finders, exactly these:
+- <providerInstanceId/model@effort>
+- <providerInstanceId/model@effort>
+Constraints from the user for this run: <list>
+
+Reminders
+- Use the finders' reports as material to define the two best solutions yourself. Do not
+  just select one finder's solution. Investigate a little more before you decide.
+- Record that the decision was made by the automatic process, not by the user.
+- Commit on the current branch, even if it is the default branch. Never push.
+- Work on this finding only. Do not move the Bug Report or tick its closing steps: the
+  runner thread does that after the last finding.
+- If you cannot decide responsibly, do not commit a guess. Leave the finding Pending, do not
+  settle, and start your final message with "BLOCKED:" and the reason.
+- Be brief with the user. Give the finders all the context they need.
+```
+
+## Check prompt
+
+The `prompt` for `schedule_task`. It is also the run's saved state: rewrite the affected
+lines with `schedule_task` and the `scheduledTaskId` whenever something changes.
+
+```
+bug-findings-runner check. Follow "The check" in the bug-findings-runner skill. If the
+skill's text is not in your context, load it with the Skill tool first. Do not start a new
+run. Be brief.
+
+Bug Report: <absolute path; find it by name if it moved>
+Parent document: <absolute path; find it by name if it moved>
+Repository: <absolute path>
+Workspace: <project root | worktree path>
+Current finding: <number>, threadId <threadId>
+Solver model: <providerInstanceId/model@effort>
+Finders from the next launch on: <full list of providerInstanceId/model@effort>
+Constraints from the user: <none | list>
+Findings the user chose to skip: <none | list>
+Hold: <no | yes, after the current finding, and why>
+Scheduled task id: <scheduledTaskId>
+```
+
+A finding the user chose to skip is treated as deferred: it is not launched, and the Bug
+Report is not moved to `done` while it is open.
+
+## Closing message
+
+Sent when every finding is closed and the Bug Report has been moved.
+
+```markdown
+**All <N> findings are done, and the Bug Report has been moved to `done`.**
+
+- Bug Report: [<name>](<new absolute path>)
+- Updated document: [<name>](<absolute path>)
+- Closing commit: `<sha>` (nothing was pushed). The 5-minute checks are off.
+
+| # | Finding | Decision | Decided by | Commit |
+|---|---|---|---|---|
+| 1 | <a few plain words> | <one short sentence> | You / Automatic | `<sha>` |
+
+**Worth knowing:** <visible effects, accepted costs, what was not verified>
+
+**Left for you:** <only if something is: decisions to read, unticked steps>
+```

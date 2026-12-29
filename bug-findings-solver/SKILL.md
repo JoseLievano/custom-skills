@@ -1,359 +1,294 @@
 ---
 name: bug-findings-solver
-description: Resolve decision-style Bug Report findings interactively by analyzing each proposed solution with parallel read-only subagents, asking the user for a decision, and patching both the Bug Report and its parent Feature, Task, or documentation document. Use this skill whenever a Bug Report contains ordered findings from a document review, architecture review, feature review, task review, or similar analysis where the goal is to update the parent document rather than immediately fix code.
+description: Resolve ONE decision-style finding of a Bug Report. Several finder agents on different models verify the finding and each propose a new solution; this thread then defines the two best solutions from their reports and recommends one. In manual mode (default) it explains both and asks the user in chat; in automatic mode it decides by itself. Then it patches the Bug Report and its parent Feature, Task, or other document, and commits. Use this skill when the user says things like "solve the next finding", "resolve finding 3 of this bug report", "bug-findings-solver <path>", or wants to decide a finding from a document, architecture, feature, or task review. The goal is to update the parent document, not to fix code. To resolve every finding of a report automatically, use bug-findings-runner.
 ---
 
-This skill governs the interactive Bug Report findings resolution workflow. The primary agent owns the workflow, user interaction, and document edits. Subagents are used only for read-only solution analysis.
+# Bug Findings Solver
 
-# Input
+This skill takes **one** finding of a Bug Report from "Pending" to decided, recorded in
+the documents, and committed. Then it stops.
 
-The caller must provide:
-- The **path** to the Bug Report document.
-- The **path** to the parent document if known. The parent may be a Feature, Task, ADR, system doc, code explanation, or other documentation file.
+You are the **solver**: you own the analysis, the two solutions, the document edits and
+the commit. The **finders** are delegated, read-only agents on different models. They give
+you evidence and ideas; they do not decide.
 
-If the parent path is not provided, infer it from the Bug Report by checking:
-- Explicit `Parent`, `Reviewed Document`, `Feature`, `Task`, or `Source Document` fields.
-- Obsidian links in the Summary, Findings, Affected Documentation, or Evidence sections.
-- File names and titles that identify a reviewed Feature, Task, or document.
-
-If multiple plausible parent documents exist and the correct one is ambiguous, ask one short clarification question before proceeding.
-
-# Applies To
-
-Use this skill for Bug Reports that contain review-style findings requiring decisions, especially reports produced by skills such as `feature-reviewer` or other document reviewers.
-
-This skill is appropriate when:
-- The Bug Report has findings sorted by severity or containing severity values.
-- Each finding has a description, impact, possible solutions, and a recommended solution.
-- The goal is to patch the parent document with the selected decisions.
-- The Bug Report is not necessarily describing a runtime code defect.
-
-Do not use this skill when:
-- The user asks to implement the fix in code.
-- The Bug Report only needs a task document created from its resolution steps.
-- The Bug Report has no findings or decisions to process.
-
-# Mandatory Skills
-
-Before starting, load these skills. Each has a priority that determines what to do if it is unavailable.
-
-| Priority | Skill | Purpose | If Unavailable |
-|----------|-------|---------|----------------|
-| BLOCKER | `documentation-management` | Find, read, and update documentation; preserve Bug, Feature, Task, ADR, and Doc structures. | **Refuse to continue.** |
-| BLOCKER | `solid-deep-design` | Evaluate architectural trade-offs, module depth, seams, coupling, and overengineering risk. | **Refuse to continue.** |
-| REQUIRED | `memory-bank` | Load project context from `documentation/Memory/` before evaluating solutions. | **Tell the user** and ask if they want to continue. |
-| REQUIRED | `glossary-management` | Use the project's ubiquitous language when explaining findings and patching documents. | **Tell the user** and ask if they want to continue. |
-| REQUIRED | `find-docs` | Retrieve up-to-date library, framework, API, or CLI documentation for technology-specific findings. | **Tell the user** and ask if they want to continue. |
-| REQUIRED | `doc-exploration` | Surface related ADRs, docs, features, tasks, bugs, and code explanations that constrain the decision. | **Tell the user** and ask if they want to continue. |
-
-Additionally, verify through `documentation-management` that the project has initialized its documentation system. If documentation is not initialized, inform the user and stop.
-
-# Core Principles
-
-## The Parent Document Is the Target
-
-The objective is not to solve the bug in code. The objective is to decide what the parent document should say after reviewing the Bug Report's findings.
-
-Patch code only if the user explicitly changes the task from decision resolution to implementation.
-
-## Freshness Before Every Finding
-
-Re-read the parent document before every finding. Earlier decisions may have changed the architecture, scope, user stories, implementation steps, task breakdown, or assumptions. A later finding may already be resolved or obsolete because of a previous decision.
-
-Also re-read the Bug Report before every finding so decisions and status changes made earlier in the session are treated as the current source of truth.
-
-## Primary Agent Owns the Decision
-
-Subagents analyze options. They do not edit files, ask the user questions, or make final decisions. The primary agent synthesizes their reports, compares trade-offs, recommends the best option, asks the user, and applies the selected decision.
-
-# Finding Format Expectations
-
-Each finding should ideally include:
-- Title or identifier.
-- Severity: `critical`, `high`, `moderate`, or `low`.
-- Description.
-- Examples, user stories, scenarios, or code examples.
-- Why it matters.
-- Possible solutions.
-- Recommended solution.
-- Decision section, which may be empty.
-- Status in a findings summary table, if present.
-
-If the Bug Report lacks a Decision section or findings summary table, normalize it before processing by adding only the missing structure. Preserve the rest of the Bug Report template from `documentation-management`.
-
-# Workflow
-
-Follow these steps in order. Do not skip steps.
-
-## Step 1 — Load Project Context
-
-Load the mandatory skills and read all required project context:
-- Memory Bank files.
-- Documentation configuration and Bug Report structure from `documentation-management`.
-- Glossary terms relevant to the Bug Report and parent document.
-- Related docs through `doc-exploration`.
-- ADRs and known architectural constraints.
-
-## Step 2 — Read the Bug Report and Parent Document
-
-Read the Bug Report in full. Extract:
-- Findings and their order.
-- Severity for each finding.
-- Possible solutions and recommended solution for each finding.
-- Current decision and status for each finding.
-- Parent document references.
-
-Read the parent document in full. Understand:
-- The parent document type and required structure.
-- Problem statement and user stories.
-- Current architecture and design decisions.
-- Affected systems, modules, and processes.
-- Step breakdown, task breakdown, or implementation roadmap.
-- Constraints inherited from ADRs, docs, and previous decisions.
-
-Sort findings by severity if the Bug Report does not already impose an explicit order. Use this order: critical, high, moderate, low. Preserve the Bug Report's ordering inside the same severity level.
-
-## Step 3 — Process Findings One by One
-
-For each finding, execute Steps 3a through 3h before moving to the next finding.
-
-### 3a — Re-read Current Documents
-
-Re-read the Bug Report and parent document in full.
-
-Skip the finding if it already has a recorded decision and a terminal status such as `Done`, `Dismissed`, `Accepted`, or `Resolved`, unless the user explicitly asked to revisit completed findings.
-
-Determine whether the finding is still relevant against the current parent document.
-
-If the finding is no longer relevant:
-- Explain briefly which prior decision or parent-document change resolved it.
-- Mark the finding as `Dismissed` or `Auto-resolved` in the Bug Report, depending on the table's status vocabulary.
-- Record the reason in the finding's Decision section.
-- Do not patch the parent document for this finding.
-- Continue to the next finding.
-
-### 3b — Prepare the Finding Brief
-
-Create a concise internal brief for the finding that includes:
-- Finding title, severity, and status.
-- Description in plain language.
-- Why it matters.
-- User story or scenario impact.
-- Code or architecture examples, using real file paths when available.
-- Possible solutions listed in the Bug Report.
-- Current recommended solution.
-- Relevant parent-document sections.
-- Constraints from ADRs, docs, Memory Bank, and glossary terms.
-
-### 3c — Launch Parallel Solution Analysis Subagents
-
-For each possible solution in the finding, launch one read-only `ask` mode subagent in parallel. If an explicit `ask` mode is unavailable, launch the most restrictive available research subagent and instruct it not to edit files.
-
-Each solution subagent must:
-- Load `memory-bank`, `documentation-management`, `solid-deep-design`, and `find-docs`.
-- Use `glossary-management` and `doc-exploration` when relevant.
-- Read the Bug Report and current parent document.
-- Explore related documentation and codebase context.
-- Validate technology-specific claims with up-to-date docs.
-- Evaluate only its assigned solution.
-- Return pros, cons, risks, implementation complexity, user impact, architecture impact, and whether it should be recommended.
-- Not edit files.
-- Not ask the user questions.
-
-Use this prompt shape for each solution subagent:
-
-```text
-Analyze one possible solution for a Bug Report finding. Do not write or edit files.
-
-Bug Report: [path]
-Parent Document: [path]
-Finding: [title / number / severity]
-Assigned Solution: [solution text]
-
-Load and apply: memory-bank, documentation-management, solid-deep-design, find-docs. Use glossary-management and doc-exploration when relevant.
-
-Evaluate the assigned solution against:
-- User story and end-user impact
-- Architecture using SOLID and deep-module design
-- Current parent document state
-- Existing codebase and documentation constraints
-- Implementation complexity and overengineering risk
-- Compatibility with relevant library/framework/API documentation
-
-The last thing you do is returning to the parent agent/user, is absolutly neccesary to return back to the caller, you cannot get stuck in "suggesting next step..." or similar, do not use that kind of tools, you must return to the caller with a paragraph that does not contain any new line characters, so is effectivly a one line, one big line, where you will put all the following information:
-
-Monolit paragraph with the following result information:
-1. One-sentence verdict
-2. Pros
-3. Cons
-4. Risks and mitigations
-5. Implementation complexity: low / medium / high
-6. User impact: low / medium / high
-7. Architecture impact: low / medium / high
-8. Recommendation: recommend / do not recommend / recommend with changes
+```
+read → finders in parallel → check their claims → two best solutions → decision → record → commit
 ```
 
-### 3d — Launch One Alternative-Solution Subagent
+## Inputs
 
-In parallel with the solution subagents, launch one additional read-only `ask` mode subagent to look for a better solution not listed in the Bug Report.
+| Input | Required | Description |
+|-------|----------|-------------|
+| **Bug Report path** | Yes | The report with the findings. Ask once if it is missing. |
+| **Finding** | No | A number or title. Default: the first open finding (see "Which finding"). |
+| **Parent document path** | No | The Feature, Task, ADR, or doc that was reviewed. If missing, infer it from the report's parent or source fields, its links, or its title. Ask once only if several candidates are plausible. |
+| **Mode** | No | `manual` (default) or `automatic`. |
+| **Finders** | No | Add, remove, or replace finder models. See "Finders". |
 
-The alternative-solution subagent must:
-- Know all current possible solutions and the current recommended solution.
-- Search for a simpler, deeper, safer, or more user-aligned alternative.
-- Avoid novelty for its own sake.
-- Prefer a new solution only when it clearly improves the balance of user value, architecture, complexity, and project fit.
-- Return the same fields as solution subagents.
-- Include `Is this materially better than the current recommended solution? Yes/No` with reasoning.
-- Not edit files.
-- Use a similar prompt as the other agents, respecting specially the returning rules.
-- Return in the same way the other agents returns.
+**Manual** means the user chooses the solution. **Automatic** means you choose it, without
+asking. Use automatic only when the user or the launch message says so.
 
-### 3e — Synthesize the Recommendation
+Work in the thread where the skill was invoked. If the user asks for a new thread, launch
+one with `t3_thread_launch` on `claudeAgent/claude-opus-5-6@high` (or the model they name),
+pass on the inputs and the user's own words, reply with its `link`, and stop.
 
-Wait for all subagent reports. Then compare every option using these criteria, in this order:
-- Best outcome for the user stories and end users.
-- Architectural fit using `solid-deep-design`: SRP, seams, dependency direction, module depth, locality, and testability.
-- Compatibility with the current project state and existing documentation.
-- Implementation complexity and risk.
-- Avoidance of overengineering and unnecessary new abstractions.
-- Long-term maintainability.
+## When not to use it
 
-Confirm whether the Bug Report's original recommended solution is still the best choice.
+- The user wants the fix implemented in code.
+- The report has no findings that need a decision.
+- The user wants all findings resolved without choosing: use `bug-findings-runner`.
 
-If the alternative-solution subagent proposes a materially better option, include it as a first-class option and mark it as the recommended solution. If it is not better, mention it only if it adds useful context; do not distract the user with weak alternatives.
+## Finders
 
-### 3f — Present the Finding and Options to the User
+Default finders, written as `providerInstanceId/model@effort`:
 
-Present one finding at a time. Keep the explanation clear and bounded.
+| # | Finder |
+|---|--------|
+| 1 | `antigravity/gemini-4-neon@high` |
+| 2 | `opencode/opencode-go/muse-ember-1.1@max` |
+| 3 | `claudeAgent/claude-opus-5-6@high` |
 
-Include:
-- Finding number/title and severity.
-- The problem in plain language.
-- Why it matters.
-- One concrete user story or scenario.
-- One concrete code or architecture example when available.
-- A compact solution comparison table with pros, cons, complexity, and recommendation status.
-- The recommended solution and why it is best.
+This is the only place the defaults are defined. `bug-findings-runner` reads them here.
 
-Explain the recommendation in terms of:
-- User-story value: what gets better for the user or future implementer.
-- Architecture: why it fits SOLID and deep-module design.
-- Practicality: why it fits the current project without overengineering.
+**Changing them.** The user can use any number of finders, one or more:
 
-Do not produce a long essay. The goal is enough context for a confident decision.
+- "add DeepSeek Pro" → the defaults plus that one.
+- "without Gemini" → the defaults minus that one.
+- "only Opus and Muse", or a full list → exactly that list.
 
-### 3g — Ask for the User's Decision
+Users name models informally. Match the name with `orchestrator_capabilities` (use its
+`search`). If several entries match, ask once which one; in automatic mode, stop as
+BLOCKED instead. If no effort is given, use the effort the table has for that model;
+otherwise `high`, or the model's default if it has no `high`.
 
-Use the `question` tool when available. Offer one option per viable solution and clearly mark the recommended option first.
+**Mapping to `delegate_task`.** `providerInstanceId` is the part before the first `/`,
+`model` is the rest up to `@`, and the effort goes into `target.options` under the option
+id that `orchestrator_capabilities` lists for the model: `effort` for `claudeAgent`,
+`variant` for `opencode`, `thought_level` for `antigravity`, `reasoningEffort` for `codex`.
 
-Always include decision choices for:
-- The recommended solution.
-- Other viable listed solutions.
-- The generated alternative, if it is viable enough to consider.
-- Dismiss the finding.
-- Defer or skip the finding for now.
+```
+opencode/opencode-go/muse-ember-1.1@max
+→ target: { providerInstanceId: "opencode",
+            model: "opencode-go/muse-ember-1.1",
+            options: { variant: "max" } }
+```
 
-Enable a custom response option so the user can ask a question, request clarification, or propose a different decision. If the question tool automatically adds a custom response option, do not add a duplicate `Other` choice.
+**When a finder is unavailable or fails.** Never replace it with another model. Start the
+same one once more. If it fails again:
 
-If the user asks a question or requests clarification, answer it, then ask for the decision again. Do not patch documents until the user's decision is clear.
+- **Enough reports** means at least two, or the only one if a single finder was configured.
+- With enough reports, continue and say in the final message which finder is missing.
+- Without enough, manual mode asks the user how to go on; automatic mode stops as BLOCKED.
 
-If the user proposes a custom solution, evaluate it against the same criteria. If needed, launch one read-only subagent to analyze the custom solution before recording it.
+## Skills to load
 
-### 3h — Patch the Bug Report and Parent Document
+| Priority | Skill | Purpose |
+|----------|-------|---------|
+| BLOCKER | `documentation-management` | Document structures, statuses and folders. |
+| BLOCKER | `solid-deep-design` | Judging architecture, module depth, seams and overengineering. |
+| REQUIRED | `memory-bank` | Project context from `documentation/Memory/`. |
+| REQUIRED | `glossary-management` | The project's own terms. |
+| REQUIRED | `doc-exploration` | Related ADRs, docs, features and tasks. |
+| REQUIRED | `find-docs` | Current library, API or CLI documentation, when the finding depends on it. |
 
-After the user chooses, patch documents surgically.
+If a BLOCKER is unavailable, or the project has no initialized documentation system, stop
+and say so. If a REQUIRED one is unavailable, manual mode asks whether to continue;
+automatic mode continues and names it in the final message.
 
-Update the Bug Report:
-- Write the chosen decision in the finding's Decision section.
-- Include the option chosen, decision rationale, date, and whether the parent document was patched.
-- Update the finding status in the findings summary table if present.
-- Use `Done`, `Dismissed`, or `Deferred` according to the Bug Report's existing vocabulary.
-- If the report lacks a summary table, do not invent an incompatible table unless normalization was already needed; a Decision section is sufficient.
+T3 tools are deferred: load them with `ToolSearch` before the first use. The finders need
+`delegate_task`, because they run on several providers. If it does not exist in this
+harness, stop and say so. Do not fall back to native subagents.
 
-Patch the parent document:
-- Re-read it immediately before editing.
-- Update only sections affected by the decision.
-- Preserve the parent document's type-specific structure from `documentation-management`.
-- For Feature documents, patch user stories, architecture, risks, implementation steps, and task breakdown as needed.
-- For Task documents, patch parent context, implementation details, design decisions, validation, and completion criteria as needed.
-- For ADRs, do not mutate accepted ADRs. If the decision changes an accepted ADR, recommend creating a superseding ADR through `documentation-management` instead.
-- For Docs or Code explanations, patch the relevant explanation or process details without changing unrelated sections.
-- If the user dismissed or deferred the finding, leave the parent document unchanged unless the user explicitly asked for a clarification note.
+## Workflow
 
-When patching, prefer small targeted edits over rewriting the whole document.
+### 1. Read the documents
 
-## Step 4 — Verify After Each Patch
+1. Load the skills and the project context.
+2. Read the Bug Report and the parent document in full, fresh from disk, even if you read
+   them before. Earlier decisions may have changed both.
+3. Record the git state: branch, HEAD, and `git status --porcelain`.
 
-After each finding's patches:
-- Re-read the changed sections of the Bug Report and parent document.
-- Confirm the Bug Report decision matches the parent document changes.
-- Confirm no obvious contradiction was introduced.
-- Note any later findings that may now be obsolete, but do not skip them until their turn.
+**Which finding.** Without a number, take the first open one in the report's order. If the
+report sets no order, go by severity: critical, high, moderate, low. A finding is **open**
+while its status is Pending or missing and its Decision is empty. If the user names a
+finding that is already decided, say what was decided and ask whether to reopen it.
 
-## Step 5 — Final Report
+If the finding has no Decision field, or the report has no summary table with a status per
+finding, add only that missing piece.
 
-After all findings have been processed or explicitly deferred, report:
-- Bug Report path.
-- Parent document path.
-- Counts: decided, dismissed, deferred, auto-resolved.
-- A concise table of decisions applied.
-- Any findings still pending and why.
+**Is it still relevant?** If an earlier decision or a change in the parent document already
+resolved it, skip the finders and the decision. In manual mode, tell the user why and get
+their agreement first. Then record it as `Dismissed` (or `Auto-resolved`, if the report uses
+that status) with the reason, and go to step 6.
 
-# Decision Quality Guidelines
+### 2. Collect the constraints
 
-Use these rules when comparing solutions:
-- Prefer the solution that makes the parent document more executable and less ambiguous.
-- Prefer deep modules over shallow pass-through abstractions.
-- Prefer stable seams only where variation actually exists or testing requires a real adapter.
-- Prefer preserving existing architecture when it is sound.
-- Prefer simple local changes when they fully solve the user story.
-- Avoid broad rewrites unless the finding shows the current approach cannot succeed.
-- Treat implementation complexity as a cost, not a virtue.
-- Treat user-facing correctness and maintainability as more important than elegance.
+A solution that breaks an earlier decision is worthless, so list the limits before anyone
+looks for solutions:
 
-# User Presentation Template
+- decisions the user made, in the parent document and in earlier findings;
+- decisions on earlier findings that touch this one;
+- accepted ADRs, and scope limits in the parent document;
+- limits the user or the launch message gave for this run.
 
-Use this structure for each finding:
+Also list what the finding touches: sections of the parent document, targets or criteria,
+other findings, and the code files where a finder should start.
+
+### 3. Run the finders
+
+Call `orchestrator_capabilities` once and check that every finder's model and effort exist.
+
+Fill in the brief from `references/finder-brief.md` and start **all finders in parallel**
+with `delegate_task`: `role: "research"`, `mode: "async"`, all with the **same** brief. Do
+not tell them which solution you prefer, and do not show one finder's result to another.
+
+Follow the `next` that the tool returns. While they run, read the code behind the finding
+yourself, so that you can judge their reports. Do not poll them. If you have nothing left
+to read, end the turn; their results wake this thread. Do not define solutions until every
+finder has reported or finally failed.
+
+Then compare `git status` with step 1. If a finder changed files, do not revert or commit
+anything: tell the user in manual mode, or stop as BLOCKED in automatic mode.
+
+### 4. Define the two best solutions
+
+First **check the claims that matter**, in the code, the documents, or recorded data.
+Finders contradict each other and are sometimes wrong, and so is the report. Investigate
+further where the choice depends on something nobody has verified. In automatic mode this
+matters most, because no one reviews your choice before it is committed.
+
+Then define **two solutions yourself**. The reports and the listed solutions are material,
+not a menu: combine, correct, or simplify them. Do not just pick two finders' proposals. A
+solution may end up close to one of them when that really is the best, but only after you
+have tested it against the others.
+
+The two must be really different choices, both workable and both within the constraints. Do
+not add a weak one to make the other look good.
+
+Compare them in this order:
+
+1. The best result for the user stories and end users.
+2. Architecture, using `solid-deep-design`: responsibilities, seams, dependency direction,
+   module depth, testability.
+3. Fit with the current project and its documents.
+4. Complexity and risk. Complexity is a cost, not a virtue.
+5. No overengineering: prefer a simple local change when it fully solves the problem, and a
+   new seam only where something really varies.
+6. Long-term maintenance.
+
+### 5. Decide
+
+#### Manual mode
+
+Explain both solutions in normal chat, using the template below, recommend one, and ask
+which one the user wants. **Do not use a question tool.** Then end the turn. Edit nothing
+until they answer.
 
 ```markdown
-## Finding [N]: [Title] ([Severity])
+## Finding [N]: [title] ([severity])
 
-[One-paragraph explanation of the problem.]
+**The problem:** [plain words, with one concrete scenario]
 
-Why it matters: [Short impact statement.]
+**What the report gets wrong or misses:** [only if something came up]
 
-User story impact: [Concrete scenario.]
+### A. [name] (recommended)
+[How it works, in a few sentences.]
+- **What you would notice:** [effect for the user or the implementer]
+- **For:** ...
+- **Against:** ...
 
-Architecture/code example: [Concrete example or file path.]
+### B. [name]
+[Same structure.]
 
-| Option | Pros | Cons | Complexity | Recommendation |
-|--------|------|------|------------|----------------|
-| [Option A] | ... | ... | Low/Medium/High | Recommended |
-| [Option B] | ... | ... | Low/Medium/High | Not recommended |
+## Recommendation: A
+[Two to four sentences: why it is better, and what would make B the right choice.]
 
-Recommended: [Option A]
-
-Reason: [2-4 sentences connecting user value, SOLID/deep-module architecture, current project fit, and complexity.]
+**Which one do you want: A, B, or something else?**
 ```
 
-# Success Criteria
+- If they ask a question, answer it and ask for the decision again.
+- If they propose something else, check it against the same criteria and constraints, say
+  honestly if it has a problem, and confirm the final wording before recording it.
+- They may also dismiss the finding or defer it.
 
-A successful outcome is:
-- Findings are processed in severity order, unless the Bug Report explicitly defines a different order.
-- Before every finding, the current parent document and Bug Report are re-read.
-- Each possible solution is analyzed by a dedicated read-only subagent.
-- One additional read-only subagent considers a new alternative solution.
-- The user sees a clear comparison and chooses the decision.
-- The Bug Report records every processed decision.
-- The parent document reflects every accepted decision.
-- Dismissed and deferred findings are recorded without unintended parent-document changes.
-- No code is changed unless the user explicitly changes the scope to implementation.
+#### Automatic mode
 
-# Output
+Decide which of the two is better. Do not ask the user.
 
-Return to the caller:
-1. A summary of findings processed, dismissed, deferred, and auto-resolved.
-2. The updated Bug Report path.
-3. The updated parent document path.
-4. A table of decisions applied.
-5. Any remaining pending findings and the reason they remain pending.
+If you cannot decide responsibly, stop as **BLOCKED**: for example, every good solution
+breaks a decision the user made, there are not enough finder reports, or the choice is a
+matter of taste or scope that only the user can settle. Do not record or commit a guess.
+Leave the finding Pending, undo any edits you made to the documents, do not settle the
+thread, and start the final message with `BLOCKED:` and the reason.
+
+### 6. Record the decision
+
+Re-read both documents right before editing. Make small, targeted edits.
+
+**Bug Report**, in the finding's Decision field, in proportion to its severity:
+
+- status and date, and **who decided**: the user, or the automatic process the user asked
+  for. Never present an automatic decision as the user's;
+- what was decided, exactly enough to build from, and why;
+- what the check showed, if it corrects the report;
+- what was rejected and why, and the costs accepted;
+- the effect on other findings, without deciding them;
+- which parts of the parent document were patched.
+
+Give the reasoning only. Do not mention which models or agents took part.
+
+Then set the status in the summary table: `Done`, `Dismissed`, or `Deferred`, or the
+report's own words for them.
+
+**Parent document**, every part the decision affects:
+
+- Feature: user stories, architecture, decisions, risks, steps, tests, task breakdown.
+- Task: context, implementation details, validation, completion criteria.
+- System doc or code explanation: only the affected explanation.
+- Accepted ADRs are never edited. If the decision changes one, record that a superseding
+  ADR is needed.
+- Dismissed or deferred: leave the parent document unchanged, unless the user asks for a
+  note.
+
+**Verify.** Re-read the changed parts of both documents. The decision and the patches must
+agree, no other section may still state the old rule, and links must resolve. Note later
+findings that may now be obsolete, but do not process them.
+
+### 7. Commit
+
+**Commit every time a finding has been decided and recorded, in both modes.** Invoking this
+skill authorises that commit on the current branch, even if it is the default branch. Never
+push.
+
+- Stage only the Bug Report, the parent document, and any other document you changed for
+  this finding, by name. No `git add -A`.
+- If one of them already had uncommitted changes or was untracked in step 1, it is committed
+  whole. Say so in the final message.
+- Subject: `<Parent document's short name>: Resolve review finding <N>, <short decision>`,
+  or `Dismiss` / `Defer` instead of `Resolve`. Follow the repository's own commit style if
+  it has one. Add the attribution line the harness gives.
+- If the project is not a git repository, skip this and say so.
+
+### 8. Finish
+
+Send a short final message: the problem, the two solutions, the decision and why, what
+changes for the user, what was not verified, the effect on other findings, and the commit
+hash.
+
+- **Automatic mode:** then settle this thread with `t3_thread_organize` (`action: "settle"`).
+- **Manual mode:** name the next open finding, but do not start it. If none is open, say
+  that all findings are decided, and offer to close the Bug Report and move it to `done`.
+
+Never move the Bug Report on your own. In an automatic run the runner does it.
+
+## Writing to the user
+
+Plain words, brief, and say what an ID means instead of only citing it. Separate what was
+verified from what is calculated or expected.
+
+## Limits
+
+- One finding per run. Never start the next one.
+- No code changes, unless the user explicitly changes the task to implementation.
+- Finders never edit, commit, or ask the user anything.
