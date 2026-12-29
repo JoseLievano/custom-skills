@@ -150,12 +150,13 @@ Load the `solid-deep-design` skill and, informed by all the context gathered so 
 
 - Apply SOLID principles to the design of new modules, classes, and functions
 - Design for deep modules with minimal, stable interfaces
-- Evaluate coupling and cohesion — ensure new code integrates cleanly with existing systems
-- Plan for testability from the start
+- Run the `solid-deep-design` **Module Depth Diagnostic** for every new or substantially modified module (Module, Public Interface, Single Responsibility without "and", Seams/Adapters, Deletion Test verdict)
+- Evaluate coupling and cohesion — ensure new code integrates cleanly with existing systems, with no hidden call-order (temporal) coupling between sibling modules and no test-only internals leaked onto public interfaces
+- Plan for testability from the start, keeping domain invariants enforced in production modules (not only in tests)
 - Identify abstractions that serve this task while remaining consistent with the codebase's existing abstraction patterns
 - Consider how the design decisions made here will affect subsequent tasks in the parent's task list
 
-Document the design decisions, trade-offs, and rejected alternatives. These will become part of the Task document's **Design Decisions** section.
+Document the **Module Depth Diagnostic** table, design decisions, trade-offs, and rejected alternatives. These will become part of the Task document's **Implementation Details (Approach)** and **Design Decisions** sections.
 
 ## Step 9 — Write the Task Document
 
@@ -178,7 +179,7 @@ Follow the complete Task template from `documentation-management` (`references/d
 | **Preconditions / Dependencies** | Prior tasks, configurations, or prerequisites that must already exist |
 | **Skills and Documentation Preparation** | Skills reviewed and selected, documentation consulted with version info |
 | **Related Existing Code** | Wiki links and source paths for relevant existing files |
-| **Implementation Details (Approach)** | Strategy, design pattern, component interactions, key decisions — informed by `solid-deep-design` |
+| **Implementation Details (Approach)** | Strategy, design pattern, component interactions, key decisions, and a **Module Depth Diagnostic** table for new/modified modules — informed by `solid-deep-design` |
 | **Files to Create/Modify** | Checkbox list of every file with its purpose |
 | **Step-by-Step Implementation** | Each step with goal, dependencies, concrete actions, and code examples verified against version-matched docs |
 | **Edge Cases** | For each implementation step, describe edge cases and how they are handled |
@@ -190,6 +191,7 @@ Follow the complete Task template from `documentation-management` (`references/d
 ### Code Examples
 
 When including code examples in the **Step-by-Step Implementation** section:
+- Focus examples on **public interfaces, types, seams, and invariants** rather than locking in overly rigid, monolithic procedural helper bodies that prevent clean internal decomposition during execution
 - Use the exact syntax, APIs, and patterns verified against version-matched documentation
 - Match the project's existing code style, conventions, and patterns
 - Show the code in context — not isolated snippets that lack necessary imports or setup

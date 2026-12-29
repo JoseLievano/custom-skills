@@ -95,7 +95,10 @@ record the deviation for the final report.
 2. Write tests first where the Task defines testable behavior, per `tdd`.
 3. Match the project's existing conventions, patterns, and code style.
 4. Apply `solid-deep-design` so new and modified modules are cohesive, testable, and
-   appropriately deep.
+   appropriately deep. If the Task document's internal helper or file layout turns out
+   shallow or tightly coupled during implementation, you may deepen or reorganize
+   internal modules as long as every public interface, external contract, test, and
+   completion criterion is preserved (record the improvement in your report).
 5. Implement the edge cases the Task document describes.
 6. Keep changes inside the Task scope. Do not rewrite unrelated code.
 
@@ -133,7 +136,10 @@ modified, looking for:
 Then patch what you can within the Task scope:
 
 1. Fix bugs directly in the source files.
-2. Refactor architectural issues when the fix is proportional to the Task scope.
+2. Refactor architectural issues when the fix is proportional to the Task scope —
+   including deepening shallow internal helpers prescribed by the Task document, as long
+   as public interfaces, external contracts, and tests stay intact (note the improvement
+   in your report).
 3. Add or correct tests for meaningful gaps.
 4. Update inaccurate comments or documentation.
 5. Re-run validation after each meaningful batch of fixes.

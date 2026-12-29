@@ -1,6 +1,6 @@
 ---
 name: task-runner
-description: Run one task from a parent Feature document through its whole lifecycle using delegated agents on strategic and tactical models (configurable per tier or per stage) — create the Task document, execute it, run review-and-fix rounds (one by default, more when the user asks for them), perform manual validations, record videos for the operator's verdict when needed, then move the Task document to done, tick the Task and Feature documents, and commit. Use this skill when the user says things like "run task 3 of this feature", "process the next task in documentation/Features/...", "task-runner Task 2", or asks to take a single Feature task from creation to commit. For working through every task in a Feature with approval gates between tasks, use task-orchestrator instead.
+description: Run one task from a parent Feature document through its whole lifecycle using delegated agents on strategic and tactical models (configurable per tier or per stage) — create the Task document, execute it, run review-and-fix rounds (parallel Correctness and solid-deep-design reviewers in round 1, follow-up verification in later rounds, and a conditional read-only Final Verification pass whenever the last round fixed code), perform manual validations, record videos for the operator's verdict when needed, then move the Task document to done, tick the Task and Feature documents, and commit. Use this skill when the user says things like "run task 3 of this feature", "process the next task in documentation/Features/...", "task-runner Task 2", or asks to take a single Feature task from creation to commit. For working through every task in a Feature with approval gates between tasks, use task-orchestrator instead.
 ---
 
 # Task Runner
@@ -13,14 +13,17 @@ those is a separate delegated agent on the model assigned to that stage.
 The stages are fixed and run in strict order:
 
 ```
-create → execute → review ⇄ fix (1 round unless the user asks for more) → manual validation → verdict videos → close
+create → execute → review ⇄ fix (1 round unless the user asks for more) → final verify (when last round fixed) → manual validation → verdict videos → close
 ```
 
 Splitting the work across models is deliberate. A strong model plans and reviews; a
-fast model implements and fixes; a fresh reviewer each round catches what the previous
-round's agents could not see in their own work. Do not collapse stages, skip the
-delegation, or fix review findings yourself, even one-line ones — the operator chose
-which model does which job.
+fast model implements and fixes; fresh reviewers each round catch what the previous
+round's agents could not see in their own work. In round 1 on code tasks, two parallel
+specialist reviewers check **correctness** and **`solid-deep-design` quality** separately
+so neither dilutes the other; if the final round runs a fixer, a read-only **Final
+Verification** pass checks that the fixes and refactors introduced no regressions. Do not
+collapse stages, skip the delegation, or fix review findings yourself, even one-line ones
+— the operator chose which model does which job.
 
 ## Inputs
 
@@ -75,7 +78,7 @@ Resolve every stage once, before the first delegate, using `orchestrator_capabil
 |-------|------|-------|--------|
 | Runner (you) | Strategic | strategic model | strategic effort |
 | Creator | Strategic | strategic model | strategic effort |
-| Reviewer | Strategic | strategic model | **one level below** the strategic effort |
+| Reviewer (Correctness, Design, Follow-up, Final Verify) | Strategic | strategic model | **one level below** the strategic effort |
 | Executor | Tactical | tactical model | tactical effort |
 | Fixer | Tactical | tactical model | tactical effort |
 | Manual validator | Tactical | tactical model | tactical effort |
@@ -125,8 +128,11 @@ opencode/opencode-go/muse-ember-1.1@max
   the `role` given in each stage.
 - Dispatch with `mode: "async"` and follow the `next` the tool returns. Do not poll with
   `task_status`, `sleep`, Monitor, or ScheduleWakeup.
-- Every review round and every fix round is a **new** `delegate_task` with a full brief.
-  Never continue an earlier delegate with `t3_thread_send`.
+- Every review round, every fix round, and the Final Verification pass is a **new**
+  `delegate_task` with a full brief. Never continue an earlier delegate with
+  `t3_thread_send`. In round 1 on code tasks, dispatch the Correctness and Design
+  reviewers in parallel (both read-only, `role: "review"`, `isolation: "shared"`) and
+  wait for both before merging findings.
 - A delegate starts with no history. Its brief is all it knows, so every brief names the
   **Task document path** and the **Feature document path**, plus what the stage needs.
   The brief templates are in `references/delegate-briefs.md` — **read it before Step 2.**
@@ -206,30 +212,64 @@ its report. Keep the report — the first reviewer gets its summary.
 
 On failure, stop.
 
-### Step 4 — Review cycle (`REVIEW_ROUNDS` rounds at most, default 1)
+### Step 4 — Review cycle (`REVIEW_ROUNDS` rounds at most, default 1) + conditional Final Verification
 
 `REVIEW_ROUNDS` is the number the operator gave at invocation, or 1 when they gave none.
+Track `lastRoundFixed = false`.
 
 For `round` = 1 … `REVIEW_ROUNDS`:
 
-1. **Review.** Dispatch a new **reviewer** (`role: "review"`) with the *Review* brief. It
-   reviews the work of the agent that ran last — the executor in round 1, the previous
-   fixer after that — against the Task and Feature documents. The reviewer does not edit
-   anything. It returns numbered findings, or the single line `NO ISSUES`.
+1. **Review.**
+   - **Round 1 — Specialist review:**
+     - If the task changes source, test, or script code, dispatch **two** new read-only
+       reviewers in parallel (`role: "review"`), both reviewing the same `BASE..HEAD`
+       diff (and untracked files):
+       1. **Correctness reviewer** (*Review — Correctness* brief): bugs, edge cases,
+          missed requirements, test quality, and Task document accuracy.
+       2. **Design reviewer** (*Review — Design* brief): evaluates the implementation
+          against `solid-deep-design` (SRP, OCP, LSP, ISP, DIP, module depth, Deletion
+          Test, seam discipline, and locality).
+     - Wait for both reviewers. Merge and deduplicate their findings into one numbered
+       list split into **Correctness findings** and **Design findings**. If both
+       reviewers flagged the same underlying issue, keep it once at the higher severity.
+     - For pure documentation or configuration tasks with no source/test/script code,
+       dispatch only the Correctness reviewer.
+   - **Rounds 2 … `REVIEW_ROUNDS` — Follow-up review:**
+     - Dispatch a single new read-only reviewer (`role: "review"`) with the *Review —
+       Verification* brief (`MODE: follow-up`), giving it all earlier rounds' findings
+       (Correctness and Design), fixes, and objections. It verifies prior fixes, catches
+       regressions introduced by fixes or refactors, and only raises new design findings
+       if a fix itself introduced a severe structural flaw.
 2. **Decide.**
-   - `NO ISSUES`, or only findings marked `nit` → the cycle ends. Keep the nits for the
-     closing report.
+   - `NO ISSUES`, or only findings marked `nit` → `lastRoundFixed = false` and the cycle
+     ends early. Keep the nits for the closing report.
    - Any `blocking` or `should-fix` finding → continue to the fix.
 3. **Fix.** Dispatch a new **fixer** (`role: "implementation"`) with the *Fix* brief,
-   passing the `blocking` and `should-fix` findings verbatim. The fixer reports, per
-   finding, `fixed` or `not fixed` with the reason; an objection backed by evidence counts
-   as `not fixed`.
-4. Record the round: findings, what was fixed, objections.
-5. If `round` equals `REVIEW_ROUNDS`, **stop the cycle after the fixes.** Those fixes
-   are not reviewed; the closing report must say so plainly. With the default of 1, this
-   means any fixes from the single review go unreviewed. Otherwise start the next
-   round, giving the new reviewer the previous rounds' findings, fixes, and objections so
-   it verifies them instead of raising them again blind.
+   passing the `blocking` and `should-fix` findings verbatim (grouped into Correctness
+   and Design). The fixer locks down correctness and interface-level tests first, then
+   applies design refactors while keeping tests green. It reports, per finding, `fixed`
+   or `not fixed` with the reason; an objection backed by evidence counts as `not fixed`.
+   Set `lastRoundFixed = true`.
+4. Record the round: Correctness findings, Design findings, what was fixed, objections.
+5. If `round` equals `REVIEW_ROUNDS`, exit the loop and proceed to the Final Verification
+   pass below. Otherwise start the next round.
+
+**Final Verification Pass (conditional, read-only):**
+
+- If `lastRoundFixed` is `false` (the loop exited on `NO ISSUES` or `nit`-only, so no
+  code changed after the last review), **skip** this pass and note that in the report.
+- If `lastRoundFixed` is `true`, dispatch one new read-only reviewer (`role: "review"`)
+  with the *Review — Verification* brief (`MODE: final`), passing the last round's
+  findings, the fixer's report, and its objections.
+- Scope is strictly verification: confirm the last fixer resolved its findings and
+  introduced **no `blocking` regressions or broken invariants**. New design refactors,
+  new `should-fix` polish, and `nit`s are forbidden on this pass.
+- If it returns `NO ISSUES` → continue to Step 5.
+- If it returns any `blocking` finding (a regression or an unfixed blocking issue) →
+  record it as an unresolved verification finding; **do not** run another open-ended
+  review cycle, and **do not** close silently. Carry it to Step 8's pre-close check,
+  which stops and asks the operator whether to run one targeted bugfix + re-verify or
+  leave the task open in `current/`.
 
 ### Step 5 — Manual validations
 
@@ -270,12 +310,12 @@ items, and list them as unticked in the closing report.
 
 1. **Pre-close check.** List every item in `TASK_DOC` that will stay unticked:
    unfinished criteria, failed manual checks, skipped verdict items, `not fixed`
-   findings. If the list is not empty, tell the operator and wait for their go-ahead
-   before moving anything.
+   findings, and any `blocking` findings from the Final Verification pass. If the list
+   is not empty, tell the operator and wait for their go-ahead before moving anything.
 2. **Tick the Task document.** Tick each completion criterion now verified, each manual
    item that passed, and each verdict item the operator approved. Leave everything else
-   unticked. If the last round's fixes went unreviewed or findings remain open, record them under
-   `## Post-Review Notes`.
+   unticked. If findings, objections, or Final Verification issues remain open, record
+   them under `## Post-Review Notes`.
 3. **Move the Task document** from the Tasks `current/` directory to `done/`, following
    `documentation-management`. Use `git mv` when the file is tracked so history follows
    it. Update any links to the old path in the Feature document and elsewhere.
@@ -303,8 +343,9 @@ Return:
    Note it if the runner ran on a different model than the one resolved.
 3. What was implemented, in two or three sentences.
 4. Review rounds: how many were allowed (and whether that was the default of 1), how
-   many ran, and for each the finding count by severity and what was fixed. If the last
-   round's fixes were not reviewed, say so: *"Round N fixes were not reviewed."*
+   many ran, and for each round the finding count split by Correctness vs. Design and by
+   severity, plus what was fixed. State the Final Verification pass outcome: `NO ISSUES`,
+   skipped (no fixer ran last), or `blocking` regressions surfaced.
 5. Manual validations: passed / failed / not run, per item.
 6. Operator verdict, when one was requested.
 7. Everything left unticked, open findings, objections, and executor deviations.

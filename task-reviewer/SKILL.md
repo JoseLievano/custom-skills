@@ -94,12 +94,15 @@ Load `find-docs` and verify every library, framework, API, or tool claim made in
 ## Step 7 — Evaluate Architecture
 
 Load `solid-deep-design` and evaluate the Task's implementation design for:
-- SOLID principle violations
-- Module depth and interface design quality
-- Coupling and cohesion concerns
-- Abstraction quality
-- Testability and maintainability
-- Whether the design decisions are sound given the constraints
+- SOLID principle violations (SRP, OCP, LSP, ISP, DIP, Dependency Rule)
+- **Module Depth Diagnostic** completeness and honesty (flag if missing for non-trivial modules, or if any module fails the Deletion Test)
+- Shallow pass-throughs or bloated utility bags that scatter data clumps across callers
+- Sibling cross-file coupling or hidden call-order (temporal) coupling between modules
+- Internal or test-only seams leaked onto public interfaces
+- Domain invariants verified only in tests instead of enforced in production modules
+- Overly rigid procedural code examples that lock in shallow internal structure instead of specifying clean interfaces, seams, and invariants
+- Coupling, cohesion, abstraction quality, testability, and maintainability
+- Whether the design decisions are sound given the project's essential runtime/ADR constraints
 - Whether edge cases are adequately covered
 
 ## Step 8 — Identify Findings
