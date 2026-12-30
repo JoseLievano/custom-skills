@@ -29,7 +29,7 @@ How to work with the operator
   architecture decisions you cannot settle yourself, or other very important decisions.
 - Still wait for the operator's verdict when the result has to be judged by eye.
 - If a Task document for this task already exists in the current directory, decide
-  yourself whether to reuse it (still check the Contract Size Gate).
+  yourself whether to reuse it (still run the Contract Gate).
 - At the pre-close check, close without asking when the open items are minor, and list
   them in the report. Ask when a requirement of the task is not met or Final Verification
   surfaces a blocking regression.

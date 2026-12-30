@@ -35,9 +35,14 @@ Load relevant `memory-bank` files and `glossary-management` terms for this task'
 
 ## Step 2 — Read the Task Document and Its Parent
 
-Read the Task document in full and measure its size:
-- Total lines (`wc -l`) — must be **≤ 350 lines**.
-- Lines inside fenced code blocks (excluding Mermaid) — must be **≤ 60 lines**.
+Read the Task document in full and check its contract metrics (run
+`python3 ~/.agents/skills/task-runner/scripts/check-task-contract.py "<TASK_DOC>"` if
+available):
+- `## Outcome` heading present, no unclosed code fences, and no `diff`/patch blocks.
+- No single non-Mermaid fenced block `> 40` lines and total non-Mermaid fenced code
+  `≤ 120` lines (unless strictly pure type/schema contracts with zero function bodies).
+- Total Markdown lines are **not** hard-capped — never delete real requirements, exact rule
+  values, or edge cases, and never split the Task document.
 
 If the Task has a parent document (`Parent:` field), read the relevant parent sections (or
 the parent in full) to verify the Task faithfully captures goals, constraints, exact rule
@@ -70,14 +75,17 @@ On code tasks, evaluate with `solid-deep-design`:
 
 **Mandatory Contract Discipline Check (ALL tasks):**
 - Check whether the Task document violates the treasure-map contract rules:
-  - Exceeds **350 total lines** or **60 fenced code lines** (excluding Mermaid).
-  - Contains full function/method implementations, full test files, `git apply` diffs, or
-    instructions to copy code blocks from a throwaway build.
-  - Missing `## Outcome` placeholder, missing explicit Non-Goals, or missing exact parent
-    section links.
-- **Treat implementation code bodies, full test suites, or throwaway-build copy dumps as a
-  `high` severity finding — fix them by DELETING the implementation code** and replacing it
-  with concise public signatures, invariants, edge cases, and acceptance criteria!
+  - Missing `## Outcome` placeholder, unclosed code fences, or any `diff`/`patch` blocks.
+  - Contains full function/method implementations, full test files, or instructions to copy
+    code blocks from a throwaway build.
+  - Any single non-Mermaid fenced block `> 40` lines or total fenced code `> 120` lines
+    that contains implementation or test bodies rather than pure type/schema contracts.
+  - Missing explicit Non-Goals or missing exact parent section links.
+- **Treat implementation code bodies, full test suites, `diff` blocks, or throwaway-build
+  copy dumps as a `high` severity finding — fix them by DELETING the implementation code**
+  and replacing it with concise public signatures, invariants, edge cases, and acceptance
+  criteria! Never delete real requirements, rule tables, or edge cases to chase a total
+  line count.
 
 ## Step 6 — Identify & Patch Findings
 
@@ -85,24 +93,27 @@ Classify findings as `critical`, `high`, `moderate`, or `low`:
 - **Critical:** Task cannot be executed as written, contradicts parent requirements or an
   accepted ADR, or references nonexistent APIs/files.
 - **High:** Missing requirement/edge case/rule value that would cause wrong behaviour,
-  **OR** implementation code bodies / full test files / size-budget breach inside the Task
-  document.
+  **OR** implementation code bodies / full test files / `diff` blocks / fenced-code limit
+  breach that is not a pure type/schema contract.
 - **Moderate:** Architectural weakness, vague acceptance criteria, missing non-goal, or
   ambiguous asset specification.
 - **Low:** Clarity, terminology, or minor consistency issues.
 
 Patch the Task document directly from highest severity to lowest:
-- Be surgical; prefer **deleting bloat** over adding prose.
+- Be surgical; prefer **deleting implementation code** over adding prose, while keeping
+  all real requirements, exact rule values, edge cases, and pure type/schema contracts.
 - Preserve the Task's goal and scope.
 - Do not add implementation code while patching — express fixes as contract clauses,
   invariants, edge cases, or acceptance criteria.
 
-## Step 7 — Verify Consistency & Size Budget
+## Step 7 — Verify Consistency & Contract Discipline
 
 Re-read the patched Task document in full and confirm:
 - Internal consistency across sections and with the parent document.
 - All file paths, links, and acceptance commands are valid.
-- Final size satisfies **≤ 350 total lines** and **≤ 60 fenced code lines** (excluding Mermaid).
+- Contract discipline holds: `## Outcome` present, no unclosed fences, no `diff` blocks,
+  no implementation/test bodies, and fenced code within `≤ 40` per block / `≤ 120` total
+  (unless strictly pure type/schema contracts).
 
 # Output
 

@@ -1,19 +1,19 @@
 ---
 name: task-runner
-description: Run one task from a parent Feature document through its whole lifecycle using delegated agents resolved from the model-roles skill — create a lean Task contract (enforcing line and code-fence caps), execute it, run review-and-fix rounds (single-model Strategic review by default, or opt-in council review when requested, plus parallel solid-deep-design review in round 1 and conditional read-only Final Verification), perform manual validations with verified evidence, record videos for the operator's verdict when needed, update Memory Bank active context, move the Task document to done, tick the Task and Feature documents, and commit. Use this skill when the user says things like "run task 3 of this feature", "process the next task in documentation/Features/...", "task-runner Task 2", or asks to take a single Feature task from creation to commit.
+description: Run one task from a parent Feature document through its whole lifecycle using delegated agents resolved from the model-roles skill — create a lean Task contract (checked by the contract gate script), execute it, run review-and-fix rounds (single-model Strategic review by default, or opt-in council review when requested, plus parallel solid-deep-design review in round 1 and conditional read-only Final Verification), perform manual validations with verified evidence, record videos for the operator's verdict when needed, update Memory Bank active context, move the Task document to done, tick the Task and Feature documents, report compact task metrics, and commit. Use this skill when the user says things like "run task 3 of this feature", "process the next task in documentation/Features/...", "task-runner Task 2", or asks to take a single Feature task from creation to commit.
 ---
 
 # Task Runner
 
 This skill carries **one** task from a parent Feature document all the way to a commit.
-You are the runner: you own the sequence, the size gate, the documents, and the commit.
+You are the runner: you own the sequence, the Contract Gate, the documents, and the commit.
 Every substantive stage runs in a separate delegated agent resolved from the `model-roles`
 skill.
 
 The stages are fixed and run in strict order:
 
 ```
-create (+ size gate) → execute → review ⇄ fix (1 round unless asked for more) → final verify (when last round fixed) → manual validation → verdict videos → close
+create (+ contract gate) → execute → review ⇄ fix (1 round unless asked for more) → final verify (when last round fixed) → manual validation → verdict videos → close
 ```
 
 Splitting the work across roles keeps each context focused: `creator` writes a lean
@@ -114,7 +114,7 @@ Each task gets its own top-level thread on the resolved `runner` role model.
 2. Read the Feature document in full. Find the task entry and confirm it is not already
    marked done. If it already links a Task document in `current/`, tell the operator and
    ask whether to reuse it (skip only the creator dispatch in Step 2 — still run the
-   Contract Size Gate and extraction) or create a new one.
+   Contract Gate and extraction) or create a new one.
 3. Record git state:
    - `BRANCH` — `git branch --show-current`.
    - `BASE` — `git rev-parse HEAD`.
@@ -123,27 +123,49 @@ Each task gets its own top-level thread on the resolved `runner` role model.
 4. Call `orchestrator_capabilities`, resolve every role this run needs via `model-roles`,
    and show the resolved table and review mode (`single` or `council`).
 
-### Step 2 — Create the Task Contract (+ Hard Size Gate)
+### Step 2 — Create the Task Contract (+ Contract Gate)
+
+Record `date -u +%s` before dispatching each stage and upon return (and approximate
+operator wait) to populate the Task Metrics block in Step 9.
 
 Dispatch the **`creator`** role (`role: "design"`) with the *Create* brief. Wait for it.
 
 Then read the Task document yourself — do not rely on the creator's summary. Confirm it
-exists under the Tasks `current/` directory and run the **Contract Size Gate**:
+exists under the Tasks `current/` directory and run the **Contract Gate** script:
 
-1. Measure total lines (`wc -l`) and lines inside fenced code blocks (lines between
-   opening and closing `` ``` `` markers, excluding Mermaid diagrams).
-2. Check caps and required contract structure:
-   - **Total lines:** `≤ 350`
-   - **Fenced code lines:** `≤ 60`
-   - **Outcome section:** `## Outcome` heading present.
-   - **Content rule:** no full function/method implementations, no full test files, and no
-     instructions to copy code blocks from a throwaway build.
-3. **If the document fails the gate:** reject it once. Dispatch a **new** `creator`
-   delegate with the exact measured line counts and offending sections, instructing it to
-   replace implementation bodies with contracts (signatures, types, invariants, asset specs,
-   edge cases, acceptance checks) within the caps. Re-measure after it returns. If the
-   second attempt still fails the gate, stop and ask the operator whether to accept it or
-   split the task.
+```bash
+python3 ~/.agents/skills/task-runner/scripts/check-task-contract.py "<TASK_DOC>"
+```
+(Fallback path if installed elsewhere: `~/.claude/skills/task-runner/scripts/check-task-contract.py`.)
+
+The script checks structure and code-dump limits deterministically:
+- **Hard checks (non-waivable):**
+  - `## Outcome` heading present.
+  - No unclosed code fences.
+  - No `diff` / patch blocks (`diff` tag, `diff --git`, or `@@` hunks).
+- **Code-dump checks (fail by default; waivable ONLY for pure type/schema contracts):**
+  - No single non-Mermaid fenced block `> 40` lines.
+  - Total non-Mermaid fenced code `≤ 120` lines.
+- **Total Markdown lines (never hard-fails):** prints a soft `WARN` above `600` lines
+  (check for repetitive prose or restated parent sections — link them instead; **never**
+  cut real requirements, exact rule values, or edge cases, and **never** split the Task
+  document).
+- **Content check (by reading the doc yourself):** `PASS` proves size and structure only;
+  confirm there are no full function/method implementations, full test files, or
+  throwaway-build copy instructions hiding inside the fenced blocks.
+
+**Handling gate results:**
+- Exit `2`: fix the path or script invocation and re-run.
+- **Pure-contract waiver (code-size fails ONLY):** if the script exits `1` *only* on
+  `WAIVABLE_FAIL` (`max_block_lines > 40` or `fenced_code_lines > 120`) and every flagged
+  range contains **pure public types, interfaces, or data schemas with zero function bodies
+  and zero full tests**, you may waive it by recording the exact line range(s) and a
+  one-line reason in Step 9's report. `HARD_FAIL` items, function bodies, and full tests
+  can **never** be waived.
+- **Otherwise on failure:** reject once (`gate_retries = 1`). Dispatch a **new** `creator`
+  delegate with the script's exact output and offending ranges, instructing it to strip
+  implementation code back to a contract. Re-run the script after it returns. If the second
+  attempt still fails (without a valid pure-contract waiver), stop and ask the operator.
 
 Extract from the verified Task document:
 
@@ -293,8 +315,8 @@ the operator said `no`, skip Step 7 and list those items as unticked in the clos
 
 Return:
 
-1. Task document path (now in `done/`), its line/fenced-line count, and commit SHA on
-   `BRANCH`.
+1. Task document path (now in `done/`), gate outcome (plus any pure-contract waiver line
+   ranges and reason), and commit SHA on `BRANCH`.
 2. Resolved role table (role, model, effort, source) and review mode (`single` or
    `council`). Note if the runner ran on a different model than resolved.
 3. What was implemented (2–3 sentences).
@@ -304,6 +326,15 @@ Return:
 5. Manual validations: passed / failed / not run, with evidence summary.
 6. Operator verdict, when requested.
 7. Everything left unticked, open findings, objections, and contract deviations.
+8. **Task Metrics** block (closing report only — do not commit a metrics file to the repo):
+
+```markdown
+### Task Metrics
+- **Contract:** <total> lines (<fenced> fenced, max block <max>) · gate retries: <0|1> · waivers: <none | Lx-Ly reason>
+- **Review mode:** <single | council(...)> (<run>/<allowed> rounds)
+- **Findings:** R1 Correctness: <B> blocking, <S> should-fix, <N> nit | R1 Design: <B> blocking, <S> should-fix, <N> nit | Final Verify: <NO ISSUES | skipped | B blocking>
+- **Time (min):** create <m> · execute <m> · review <m> · fix <m> · validate <m> · operator wait <m> · total <m>
+```
 
 ## Failure Policy
 
@@ -312,7 +343,8 @@ not when:
 
 - Any needed role model fails preflight validation, any non-council role model becomes
   unavailable, or `delegate_task` is absent.
-- The creator fails to produce a Task document, or fails the Contract Size Gate twice.
+- The creator fails to produce a Task document, or fails the Contract Gate twice without
+  a valid pure-contract waiver.
 - The executor, a fixer, `reviewer-correctness`, `reviewer-design`, `reviewer-verify`,
   the validator, or the recorder fails or returns no report.
 - Fewer than 2 council reviewers report on a `council` review round (when >1 configured).

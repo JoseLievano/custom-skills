@@ -33,19 +33,24 @@ Context:
 [ONE OR TWO SENTENCES: what this task does in the Feature, and which earlier tasks are
 already done and committed]
 
-Hard contract rules (enforced by a size gate after you return):
-- Write a lean treasure-map contract, NOT an implementation dump.
-- Hard caps: <= 350 total lines AND <= 60 lines inside fenced code blocks (excluding Mermaid
-  diagrams).
-- NEVER clone the repo, build the task in a temporary folder, run mutation tests, or paste
-  function bodies, test files, or `git apply` diffs into the Task document.
+Hard contract rules (checked by `scripts/check-task-contract.py` after you return):
+- Write a complete, lean treasure-map contract, NOT an implementation dump.
+- Never hard-cut real requirements, exact rule values, or edge cases, and never split the
+  Task document — total prose/table length is not hard-capped (soft warning only above
+  ~600 lines for repetition).
+- Code-dump limits (excluding Mermaid): no single fenced block > 40 lines, total fenced
+  code <= 120 lines (pure type/schema contracts can be waived by the runner; function
+  bodies and full tests cannot).
+- Non-waivable: `## Outcome` heading present, no unclosed fences, no `diff`/`patch` blocks,
+  NEVER clone the repo, build the task in a temporary folder, run mutation tests, or paste
+  function bodies, test files, or `git apply` diffs.
 - Specify Goal, Parent Links, Constraints/Non-Goals, Deliverables, Contract (public
   interfaces/types/invariants/Module Depth for code, or asset specs for non-code work),
   Risks/Edge Cases, Acceptance Evidence, and an empty `## Outcome` section for the builder.
 
 The Task document must be created in the project's Tasks current directory.
 
-Report: the Task document path, its total line and fenced-code line counts, a three-sentence
+Report: the Task document path, its total and fenced-code line counts, a three-sentence
 summary, and the findings task-reviewer patched.
 ```
 
@@ -74,9 +79,15 @@ Implement the task from the Task document's Contract:
 - Follow vertical TDD (test behaviour at the public interface) and `solid-deep-design`.
 - If the Contract is ambiguous on a detail, check the linked Parent Feature section before
   deciding, and note any deviation in `## Outcome`.
-- Validation & mutation cap: run the task's validation commands and project checks. If
-  mutation checking is useful on critical changed rules, run at most 5 targeted mutations
-  and stop — never run unbounded mutation loops or leave background processes running.
+- Validation, timeouts & mutation cap: run the task's validation commands and project
+  checks. Wrap heavy test/build/lint commands with `timeout -k 10s <duration> <cmd>` when
+  GNU `timeout` is available (calibrated to the repo's real runtime, with shell tool
+  timeout set higher than the command timeout). Treat exit code `124` — or `137` when `-k`
+  had to kill a hung process (note `137` can also indicate an OOM kill) — as TIMED OUT
+  (never passing), and verify no leftover child processes from this run remain (never run
+  broad `pkill` that could hit other threads). If mutation checking is useful on critical
+  changed rules, run at most 5 targeted mutations and stop — never run unbounded mutation
+  loops.
 - Fill in the `## Outcome` section of the Task document in place (what was built, final
   deliverable paths, contract deviations) and tick verified automatic completion criteria.
 
@@ -287,9 +298,15 @@ Work in strict Red → Green → Refactor order:
 3. Apply Design findings (refactors) in small steps while keeping tests green, preserving
    all external contracts, ADRs, and Feature behaviour. Stay within the Task's scope.
 4. Re-run the Task document's validation commands and the project's tests, lint,
-   typecheck, and build for the files you touched. Do NOT run mutation-test campaigns;
-   verify fixes with targeted tests and the project suite. Update `## Outcome` or
-   completion criteria in the Task document in place if a fix changed them.
+   typecheck, and build for the files you touched. Wrap heavy commands with
+   `timeout -k 10s <duration> <cmd>` when GNU `timeout` is available (calibrated to the
+   repo's real runtime, with shell tool timeout set higher than the command timeout). Treat
+   exit code `124` — or `137` when `-k` had to kill a hung process (note `137` can also
+   indicate an OOM kill) — as TIMED OUT (never passing), and verify no leftover child
+   processes from this run remain (never run broad `pkill` that could hit other threads).
+   Do NOT run mutation-test campaigns; verify fixes with targeted tests and the project
+   suite. Update `## Outcome` or completion criteria in the Task document in place if a fix
+   changed them.
 
 Report:
 - Per finding: `fixed` (what you changed, file:line) or `not fixed` (why, with evidence).

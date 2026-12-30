@@ -76,15 +76,21 @@ and record the deviation in `## Outcome`.
    folder layout) using the appropriate project tools.
 4. **Stay inside Non-Goals and Task scope.** Do not rewrite unrelated code or assets.
 
-### Step 5 — Validate (+ Mutation Cap)
+### Step 5 — Validate (+ Timeouts & Mutation Cap)
 
 1. Run every command in `## Acceptance Evidence → Automatic Validation`, plus the project's
    relevant lint, typecheck, test, and build checks.
-2. **Mutation check (optional, strictly capped):** on critical domain/business rules, you
+2. **Command timeouts & process hygiene:** wrap heavy test, build, and lint commands with
+   `timeout -k 10s <duration> <cmd>` when GNU `timeout` is available (calibrate `<duration>`
+   to the project's real runtime, and ensure your shell tool timeout is longer than
+   `<duration>`). Treat exit code **`124`** — or **`137`** when `-k` had to kill a hung
+   process (note `137` can also indicate an OOM kill) — explicitly as **TIMED OUT** (never
+   as passing or skipped). Verify no leftover child processes started by this run remain
+   before reporting (never run a blanket `pkill` that could hit another thread's processes).
+3. **Mutation check (optional, strictly capped):** on critical domain/business rules, you
    may test at most **5 targeted mutations** against the changed rules to prove test
-   strength, restoring every mutated file cleanly. Never run unbounded mutation campaigns,
-   and never leave background processes running.
-3. If a check cannot run or fails for an unrelated pre-existing reason, state that plainly
+   strength, restoring every mutated file cleanly. Never run unbounded mutation campaigns.
+4. If a check cannot run or fails for an unrelated pre-existing reason, state that plainly
    with evidence — never mark a skipped check as passing.
 
 ### Step 6 — Self-Review and Auto-Patch

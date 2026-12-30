@@ -305,8 +305,8 @@ A list of testing decisions that were made. Include:
 **Location:** `documentation/Tasks/[status]/[Task-Name].md`
 **Lifecycle:** `current` → `done`
 
-For the canonical Task contract template, size budget, naming conventions, tags, and
-structure (covering both code and non-code deliverables), read
+For the canonical Task contract template, contract code limits, naming conventions, tags,
+and structure (covering both code and non-code deliverables), read
 [doc-types/task.md](doc-types/task.md). Do not duplicate the template here.
 
 ---

@@ -27,13 +27,22 @@ Before starting, load these skills. Each has a priority that determines what to 
 
 Additionally, verify through `documentation-management` that the project has initialized its documentation system. If documentation is not initialized, inform the user and stop.
 
-# Hard Contract Rules (Enforced by Size Gate)
+# Hard Contract Rules (Enforced by Contract Gate)
 
 A Task document is a **treasure-map contract**, NOT an implementation dump. The builder
 (`task-executor`) owns writing the actual code, assets, and tests.
 
-1. **Size budget:** keep the Task document **≤ 350 total lines** and **≤ 60 lines inside
-   fenced code blocks** (excluding Mermaid diagrams).
+1. **Code-dump limits (never cut real requirements):**
+   - **No hard cap on total Markdown lines.** Keep prose concise and link parent sections
+     instead of restating them (soft warning above ~600 lines for repetition), but **never**
+     drop requirements, exact rule values, or edge cases, and **never** split the Task
+     document.
+   - **Fenced code limits (excluding Mermaid):** keep every single fenced block `≤ 40`
+     lines and total fenced code `≤ 120` lines. Use normal Markdown tables (not code
+     blocks) for rule tables and data specs. *(Pure type/schema contracts above those
+     numbers can be waived by `task-runner`; function bodies and full tests cannot.)*
+   - **Non-waivable structure:** include `## Outcome`, close every code fence, and never
+     include `diff` / patch blocks.
 2. **Never pre-build the task:**
    - NEVER clone the repository or copy it into `/tmp` to build, compile, lint, or test the
      solution.
@@ -56,7 +65,7 @@ A Task document is a **treasure-map contract**, NOT an implementation dump. The 
 A successful outcome is a Task document that:
 - Lives in `documentation/Tasks/current/` following `documentation-management`'s naming convention.
 - Follows the canonical Task contract template in `documentation-management` (`references/doc-types/task.md`).
-- Stays within **≤ 350 total lines** and **≤ 60 fenced code lines** (excluding Mermaid).
+- Stays within the contract code limits (**no single non-Mermaid fenced block > 40 lines**, **≤ 120 total fenced code lines**, no `diff` blocks, no unclosed fences; total Markdown lines are not hard-capped).
 - Contains zero full implementation bodies, zero full test suites, and zero throwaway-build code.
 - Accurately reflects the parent document's intent, exact rule values, constraints, non-goals, and links to exact parent sections.
 - Accounts for prior completed tasks and the real current state of the codebase/assets.
@@ -134,15 +143,16 @@ Create the Task document in `documentation/Tasks/current/` using the canonical t
 - **Parent Links & Context** (exact parent section links, preconditions, related files/assets)
 - **Constraints & Non-Goals** (ADRs, dependency-direction limits, explicit non-goals, skills/docs)
 - **Deliverables** (checkbox list of files/tests/assets to create or modify)
-- **Contract** (public signatures/invariants/Module Depth Diagnostic OR non-code asset specs, plus concise Design Decisions — **≤ 60 fenced code lines total**)
+- **Contract** (public signatures/invariants/Module Depth Diagnostic OR non-code asset specs, plus concise Design Decisions — no single fenced block > 40 lines, ≤ 120 fenced code lines total, no `diff` blocks)
 - **Risks & Edge Cases** (numbered concrete scenarios and required handling)
 - **Acceptance Evidence** (concrete runnable automatic validation commands + manual/visual checks only when needed, following `tdd` for interface-level test expectations)
 - **Completion Criteria**
 - **Outcome** (empty placeholder block for `task-executor` to fill in)
 - **Post-Review Notes** (empty placeholder)
 
-Before moving to Step 9, verify the document is **≤ 350 total lines** and **≤ 60 fenced
-code lines** (excluding Mermaid). Trim prose or code fences if over budget.
+Before moving to Step 9, verify the contract structure (`## Outcome` present, no unclosed
+fences, no `diff` blocks, no single non-Mermaid fenced block `> 40` lines, total fenced
+code `≤ 120` lines). Keep all real requirements, exact rule values, and edge cases intact.
 
 ## Step 9 — Review the Task Document
 
@@ -155,7 +165,7 @@ place.
 
 Return:
 1. Task document path.
-2. Total line count and fenced code line count (confirming compliance with `≤ 350` / `≤ 60`).
+2. Total line count and fenced code line count (noting any pure type/schema contract block above 40 lines or 120 total fenced lines).
 3. 2–3 sentence summary of the Task contract.
 4. Summary table of findings patched by `task-reviewer` (with counts by severity).
 5. Manual/visual validation notice if applicable.

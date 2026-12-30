@@ -18,10 +18,13 @@ configuration).
   final paths/artifacts, and any deviations from the contract), so `documentation/Tasks/done/`
   stays a concise, human-readable history of everything built in the project.
 
-**Size budget:** keep Task documents **≤ 350 total lines** and **≤ 60 lines inside fenced
-code blocks** (excluding Mermaid diagrams). Show only public interfaces, types, key
-signatures, or compact data shapes — never full function bodies, full test files, or
-`git apply` patches.
+**Contract code limits:** total Markdown length is **never hard-capped** — never omit real
+requirements, exact rule values, or edge cases, and never split the Task document (keep
+prose concise and link parent sections instead of restating them; soft warning above ~600
+lines). Keep non-Mermaid fenced code to **≤ 40 lines per block** and **≤ 120 fenced lines
+total** (use normal Markdown tables for rule tables). Show only public interfaces, types,
+key signatures, or compact data shapes — never full function bodies, full test files, or
+`diff` / `git apply` patches.
 
 Most Tasks come from a parent Feature or Bug. Read the parent document before creating the
 Task and link the exact parent sections so the builder can open them if any detail needs
@@ -101,11 +104,11 @@ State non-goals explicitly so the builder does not drift into adjacent tasks.
 
 ## Contract
 
-<!-- For CODE tasks: public interfaces/types (short signatures only, <= 60 fenced lines total),
+<!-- For CODE tasks: public interfaces/types (short signatures only, <= 40 lines/block, <= 120 fenced lines total),
      Module Depth Diagnostic table, domain invariants, exact rule values, and key design decisions.
      For NON-CODE tasks (e.g. 3D models, UI art, Unity scenes): asset specs such as poly budget,
      scale, pivot, rig/UV/material/texture specs, naming, and export format.
-     NEVER paste full function implementations, full test files, or throwaway-build patches. -->
+     NEVER paste full function implementations, full test files, or diff/throwaway-build patches. -->
 
 ### Interface / Specification
 
