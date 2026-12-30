@@ -126,21 +126,19 @@ The most important part of a Feature is its step breakdown. Order steps in a non
 
 Features can be very small or very large. Some may have only 1-3 steps, while others may have 10 or more. Every Feature should end with a task breakdown that groups steps into tasks by order and complexity.
 
-Those tasks are the actual implementation plans. A task can cover one step or a small group of closely related steps, and it should contain the detailed execution guidance, code-level decisions, and implementation detail needed to perform the work. Features define the roadmap; Tasks define the execution.
+Those tasks are the contracts that guide execution. A task covers one step or a small group of closely related steps and defines the goal, deliverables, public contract, constraints, risks, acceptance evidence, and (once finished) its recorded outcome. Features define the roadmap; Tasks define the contract; the executor owns the implementation.
 
 For the required template and structure, read [feature.md](references/doc-types/feature.md).
 
 ### Task
 
-A Task document is the detailed implementation plan that will actually be executed by a developer or AI agent to modify the codebase.
+A Task document is a **lean treasure-map contract and durable history record** for one feature step, one bug-fix step, or a small group of closely related steps — whether the work produces code or non-code deliverables (3D models, Unity scenes, art assets, docs, configuration).
 
-Use a Task to expand one feature step, one bug-fix step, or a small group of closely related steps into concrete implementation work. A Task should contain the full detail needed to perform the work: the goal, parent context, selected skills, current documentation, affected files, implementation steps, design decisions, validation plan, and completion criteria.
+Use a Task to define the goal, parent links, constraints, non-goals, deliverables, public contract (interfaces, invariants, exact rule values, and Module Depth for code; technical/asset specifications for non-code work), risks/edge cases, and acceptance evidence. Keep Task documents concise (≤ 350 total lines, ≤ 60 fenced code lines) — never paste full function bodies or full test suites. When execution completes, the builder fills in `## Outcome` so `documentation/Tasks/done/` preserves an accurate history of what was actually built.
 
-Before creating a Task, read its parent document if one exists. Most Tasks come from a Feature or Bug, and the parent provides the real goal, constraints, dependencies, and architectural intent behind the work. If there is no parent, make that explicit inside the Task and include the missing context directly.
+Before creating a Task, read its parent document if one exists and link the exact parent sections so the builder can consult them if needed. If there is no parent, make that explicit inside the Task and include the missing context directly.
 
-When creating a Task, review the available skills and select the ones that apply to the work. When Context7 is available, use it to gather up-to-date documentation for the relevant libraries, frameworks, APIs, or tools. If stack-specific skills exist for the technologies involved, use them so the Task reflects the conventions and best practices of that stack.
-
-Every Task must define how completion will be validated. Prefer automatic verification when possible. When validation requires manual testing, document the manual checks for the user and do not attempt to execute those manual tests on the user's behalf.
+When creating a Task, select the relevant skills and verify unfamiliar or version-sensitive external APIs. Every Task must define concrete acceptance evidence — preferring automatic verification when possible, and clearly documenting manual or visual checks when human judgment is needed.
 
 For the required template and structure, read [task.md](references/doc-types/task.md).
 

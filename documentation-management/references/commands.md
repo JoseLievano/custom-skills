@@ -106,7 +106,7 @@ Same pattern as `list bugs`, using the `Tasks/` directory (statuses: `current`, 
 ### `create task [name] for [parent]`
 **Example:** `create task Implement JWT token validation for OAuth2-login-integration`
 
-1. Read the task template from `references/doc-types.md`
+1. Read the task template from `references/doc-types/task.md`
 2. Resolve the parent bug or feature file path
 3. Ask which step in the parent this task covers (e.g., "Phase 2, Step 2.1")
 4. Generate filename using the naming convention: `[ParentName]-step-[N]-[short-description].md`

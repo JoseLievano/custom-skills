@@ -24,7 +24,7 @@ the parent document and make a later finding different or obsolete.
 | **Bug Report path** | Yes | The report with the findings. Ask once if it is missing. |
 | **Parent document path** | No | Inferred from the report. Ask once only if it is ambiguous. |
 | **Finders** | No | Add, remove, or replace finder models, for the whole run or from one finding on. |
-| **Solver model** | No | Default: `claudeAgent/claude-opus-5-6@high`. |
+| **Solver override** | No | Optional override for the `solver` role (default resolved from `model-roles`). |
 | **Check interval** | No | Default: 5 minutes. |
 | **Extra constraints** | No | Anything the user wants every solution to respect. |
 
@@ -32,11 +32,14 @@ Invoking this skill authorises the launches, the recurring check, one commit per
 the current branch, and moving the Bug Report to `done` at the end. Nothing is ever pushed.
 If the user asks only for the table, give the table and stop.
 
-**Default finders** are in the `Finders` section of the `bug-findings-solver` skill
-(`../bug-findings-solver/SKILL.md`). Read them there, so that there is one place to change
-them, and apply the user's changes as that section describes. Confirm with
-`orchestrator_capabilities` that every model and effort exists. If one does not, stop and say
-which. Never substitute another model.
+**Default solver and finders** live in the **`model-roles`** skill (`../model-roles/SKILL.md`).
+Re-read `model-roles` from disk before each finding launch to resolve `solver` and `finders`
+(`council`), apply any user overrides, and confirm with `orchestrator_capabilities` that
+every resolved model and effort exists. If one does not, stop and say which. Never
+substitute another model.
+
+**Never freeze defaults into launch messages or the check prompt.** Pass only user
+overrides so any update to `model-roles` takes effect automatically on the next finding.
 
 T3 tools are deferred: load them with `ToolSearch` before the first use.
 
@@ -186,9 +189,10 @@ Do not move the parent document or start its tasks. That is the user's decision.
   the check (`enabled: false`).
 - **Resume:** clear `Hold`, enable the check, and run a check immediately.
 - **Stop:** delete the scheduled check, and say whether a finding thread is still running.
-- **Change the finders:** any number, one or more. Validate the new list, write the full list
-  into the check prompt, and say from which finding it applies. A running finding keeps the
-  finders it started with.
+- **Change the finders:** any number, one or more. Validate the resulting list against
+  `orchestrator_capabilities`, store the override as the user gave it (e.g., `add <model>`,
+  `without <model>`, or an explicit list only if they gave one) in the check prompt, and
+  say from which finding it applies. A running finding keeps the finders it started with.
 - **The user wants to decide a finding themselves:** set `Hold`, and suggest
   `bug-findings-solver` in manual mode for it. Resume when it is recorded and committed.
 

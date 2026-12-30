@@ -1,9 +1,10 @@
 ---
 name: task-creator
-description: Create a new Task document from a parent document (Feature, Bug, or other) that specifies a list of implementation tasks. Load this skill when the primary agent routes to task creation. Produces a deeply detailed technical implementation plan ready for execution, then reviews it with the task-reviewer.
+description: Create a new lean Task contract document from a parent document (Feature, Bug, or other) that specifies an ordered list of tasks. Produces a concise treasure-map contract (for both code and non-code deliverables such as 3D models, scenes, assets, or docs) ready for execution without pre-building the implementation, then reviews it with task-reviewer.
 ---
 
-This skill governs the Task document creation workflow. The primary agent loads this skill and executes every step directly. No Task delegation — the primary agent does everything itself.
+This skill governs the Task contract creation workflow. The primary agent loads this skill
+and executes every step directly — no delegation.
 
 # Input
 
@@ -16,27 +17,51 @@ The caller must provide:
 Before starting, load these skills. Each has a priority that determines what to do if it is unavailable.
 
 | Priority | Skill | Purpose | If Unavailable |
-|----------|-------|---------|----------------|
-| BLOCKER | `documentation-management` | Find, read, and create docs; verify documentation is initialized; follow the Task template. | **Refuse to continue.** |
-| BLOCKER | `solid-deep-design` | Governs all architecture and system design decisions for the implementation plan. | **Refuse to continue.** |
-| REQUIRED | `find-docs` | Retrieve up-to-date library/framework documentation at the exact version the project uses. Do not rely on internal knowledge for API details. | **Tell the user** and ask if they want to continue. |
-| REQUIRED | `memory-bank` | Load project context from `documentation/Memory/`. | **Tell the user** and ask if they want to continue. |
-| REQUIRED | `tdd` | Apply test-driven development principles to the implementation plan and define the test strategy. | **Tell the user** and ask if they want to continue. |
+|---|---|---|---|
+| BLOCKER | `documentation-management` | Find, read, and create docs; verify documentation is initialized; follow the canonical Task template (`references/doc-types/task.md`). | **Refuse to continue.** |
+| BLOCKER | `solid-deep-design` | Governs architecture, module depth, and seams for code tasks. | **Refuse to continue.** |
+| REQUIRED | `memory-bank` | Load relevant project context from `documentation/Memory/`. | **Tell the user** and ask if they want to continue. |
+| REQUIRED | `tdd` | Define interface-level test expectations for code tasks. | **Tell the user** and ask if they want to continue. |
 | REQUIRED | `glossary-management` | Use the project's ubiquitous language and domain glossary. | **Tell the user** and ask if they want to continue. |
+| CONDITIONAL | `find-docs` | Retrieve version-matched docs **only** when the task uses unfamiliar or version-sensitive external APIs, libraries, or tools not already proven in the repo. | Note in the Task doc and continue using lockfile/installed source or official docs. |
 
 Additionally, verify through `documentation-management` that the project has initialized its documentation system. If documentation is not initialized, inform the user and stop.
+
+# Hard Contract Rules (Enforced by Size Gate)
+
+A Task document is a **treasure-map contract**, NOT an implementation dump. The builder
+(`task-executor`) owns writing the actual code, assets, and tests.
+
+1. **Size budget:** keep the Task document **≤ 350 total lines** and **≤ 60 lines inside
+   fenced code blocks** (excluding Mermaid diagrams).
+2. **Never pre-build the task:**
+   - NEVER clone the repository or copy it into `/tmp` to build, compile, lint, or test the
+     solution.
+   - NEVER run mutation tests during task creation.
+   - NEVER paste full function/method bodies, full test files, `git apply` diffs, or
+     instructions like *"Copy the code blocks as they are."*
+3. **Targeted spike rule (rare exception):** if a single named technical unknown cannot be
+   settled by reading the codebase or docs, you may run a tiny, isolated probe for that one
+   unknown only. Discard the probe code and record **only the 1–2 sentence conclusion** in
+   the Task document.
+4. **Estimate size by judgment:** estimate complexity and scope from the parent document and
+   existing codebase — never by building the code first to count lines.
+5. **Works for both code and non-code tasks:** for non-code deliverables (3D models,
+   textures, Unity scenes, audio, docs, configuration), specify concrete deliverable
+   contracts (e.g., poly budget, scale, pivot, rig/UV/material/export specs, naming, visual
+   criteria) instead of code signatures.
 
 # Success Criteria
 
 A successful outcome is a Task document that:
-- Lives in the correct directory as specified by `documentation-management` (`documentation/Tasks/current/`).
-- Follows the complete Task document structure defined by `documentation-management` (see `references/doc-types/task.md`).
-- Is a deeply detailed, technically correct implementation plan that a developer or AI agent can execute with confidence.
-- Reflects the parent document's intent, constraints, and architectural direction accurately.
-- Accounts for all previous completed tasks in the parent's task list and the state of the codebase after those tasks.
-- Uses version-matched documentation for every library, framework, API, and tool referenced.
-- Has a test strategy with automatic validation steps and, when necessary, manual validation steps for UI/GUI work.
-- Has been reviewed for findings by the `task-reviewer` skill.
+- Lives in `documentation/Tasks/current/` following `documentation-management`'s naming convention.
+- Follows the canonical Task contract template in `documentation-management` (`references/doc-types/task.md`).
+- Stays within **≤ 350 total lines** and **≤ 60 fenced code lines** (excluding Mermaid).
+- Contains zero full implementation bodies, zero full test suites, and zero throwaway-build code.
+- Accurately reflects the parent document's intent, exact rule values, constraints, non-goals, and links to exact parent sections.
+- Accounts for prior completed tasks and the real current state of the codebase/assets.
+- Leaves `## Outcome` ready for `task-executor` to fill in upon completion.
+- Has been reviewed and patched by `task-reviewer`.
 
 # Workflow
 
@@ -44,221 +69,93 @@ Follow these steps in order. Do not skip steps.
 
 ## Step 1 — Load Project Context
 
-Load the `memory-bank` skill and read all Memory Bank files to understand:
-- Project architecture and conventions
-- Existing ADRs and design decisions
-- Current system design and module structure
-- Coding standards and patterns used in the project
+Load `memory-bank` and read the active context (`context.md`, `brief.md`) plus the Memory
+Bank files relevant to this task's domain (`architecture.md`, `tech.md`, `known-issues.md`,
+and recent `progress.md` entries).
 
 ## Step 2 — Load Domain Language
 
-Load the `glossary-management` skill and retrieve all relevant domain terms for the parent document's domain. Understand the project's ubiquitous language so the Task document uses correct terminology and respects domain boundaries.
+Load `glossary-management` and retrieve the domain terms relevant to this task so the
+contract uses the project's exact ubiquitous language.
 
 ## Step 3 — Review Existing Documentation
 
-Load the `doc-exploration` skill and execute its workflow using the parent document's domain and context. Its report will surface:
-- ADRs that may constrain or guide the Task's implementation approach
-- Existing Docs describing affected systems or processes
-- Related Features or Bugs that overlap with this work
-- Code explanations for affected modules
-
-Use this report to understand the full documentation landscape before writing the Task.
+Load `doc-exploration` using the parent document's domain and context to surface relevant
+ADRs, existing Docs, overlapping Features/Bugs, and Code explanations.
 
 ## Step 4 — Read and Analyze the Parent Document
 
-Read the parent document at the provided path in full. Understand:
-- The overall goal, problem statement, and motivation
-- The architecture and design decisions the parent proposes or constrains
-- Systems, modules, and processes affected
-- The complete task list / step breakdown and how tasks relate to each other
-- Dependencies between tasks and their execution order
-- Constraints, risks, and testing decisions that apply to all tasks
+Read the parent document in full. Locate the exact task to create and note:
+- Its goal, scope, exact rule values/numbers, and explicit non-goals.
+- The **exact section headings** in the parent document that specify this task (to link in
+  `## Parent Links & Context` so the builder can open them if any detail is ambiguous).
+- Dependencies on earlier tasks and what later tasks expect from this one.
+- Completion and acceptance criteria.
 
-Then, locate the specific task to create within the parent's task list. Extract:
-- The task's goal and scope as defined by the parent
-- Any specific requirements, files, or approaches the parent mandates for this task
-- How this task depends on previous tasks and what it enables for subsequent tasks
-- The completion criteria the parent expects for this task
+## Step 5 — Inspect Prior Tasks and Current Repo State
 
-If the parent document also references individual Task documents (via wiki links like `[[Task-Name]]`), note those links so you can cross-reference them in Step 5.
+1. Check linked/prior Task documents in `documentation/Tasks/done/` (especially their
+   `## Outcome` and `## Post-Review Notes` sections) to see what was actually built and any
+   handoff notes for this task.
+2. Inspect the real current files/assets in the codebase that this task touches or builds
+   on — never assume files match an older plan.
 
-## Step 5 — Analyze Previous Completed Tasks
+## Step 6 — Verify Unfamiliar or Version-Sensitive External APIs (Conditional)
 
-This is a critical step. The task you are creating does **not** exist in isolation — it builds on work that has already been done.
+Only when the task introduces or depends on an **unfamiliar or version-sensitive** external
+library, framework, engine API, or CLI tool not already proven in the repository:
+1. Check exact resolved versions from the project manifest/lockfile.
+2. Load `find-docs` (or consult official docs / installed package types) to verify API
+   signatures and options at that exact version.
 
-### 5a — Find Previous Task Documents
+If the task only uses APIs already established in the repository (or is non-code), state
+that in one line and skip external doc lookups.
 
-Identify all tasks in the parent's task list that come **before** the task you are creating. For each:
-- Search for the corresponding Task document in `documentation/Tasks/current/` or `documentation/Tasks/done/` using the naming conventions defined by `documentation-management`.
-- If a Task document exists, read it in full. Understand what was implemented, what design decisions were made, what files were created/modified, and what the final state of that work was.
-- If a Task document does not exist yet but a previous task expects to have been completed, note this as a risk. The Task you create may need to account for the missing state.
+## Step 7 — Design the Contract
 
-### 5b — Explore Code Changes from Previous Tasks
+- **For code tasks:** load `solid-deep-design` and design the module boundaries:
+  - Define public interfaces, types, invariants, exact rule values, and seams (short
+    signatures only — never implementation bodies).
+  - Produce the **Module Depth Diagnostic** table for every new or substantially modified
+    module (Module, Public Interface, Single Responsibility without "and", Seams/Adapters,
+    Deletion Test).
+  - Keep internal decomposition decisions open to the builder while locking down external
+    contracts, dependency direction, and invariants.
+- **For non-code tasks (3D models, art, scenes, audio, docs):** define the deliverable
+  specification (dimensions/scale, poly budget, pivot/origin, materials/UVs/rig, file
+  format, naming, folder placement, and visual/playtest criteria).
 
-Launch one or more `Explore` subagents to examine the codebase for changes made by the previous tasks. Focus on:
-- New files created or modified by previous tasks
-- New patterns, abstractions, or utilities introduced that this task should reuse
-- The current shape of affected modules after previous tasks were applied
-- Any differences between what the previous Task documents described and what actually exists in the codebase
+## Step 8 — Write the Task Contract Document
 
-The goal is to understand the **current state** of the codebase so the Task you write is accurate and builds on real, existing code — not on assumptions about what should exist.
+Create the Task document in `documentation/Tasks/current/` using the canonical template in
+`documentation-management/references/doc-types/task.md`:
 
-## Step 6 — Explore the Broader Codebase
+- **Goal** (1–3 sentences)
+- **Parent Links & Context** (exact parent section links, preconditions, related files/assets)
+- **Constraints & Non-Goals** (ADRs, dependency-direction limits, explicit non-goals, skills/docs)
+- **Deliverables** (checkbox list of files/tests/assets to create or modify)
+- **Contract** (public signatures/invariants/Module Depth Diagnostic OR non-code asset specs, plus concise Design Decisions — **≤ 60 fenced code lines total**)
+- **Risks & Edge Cases** (numbered concrete scenarios and required handling)
+- **Acceptance Evidence** (concrete runnable automatic validation commands + manual/visual checks only when needed, following `tdd` for interface-level test expectations)
+- **Completion Criteria**
+- **Outcome** (empty placeholder block for `task-executor` to fill in)
+- **Post-Review Notes** (empty placeholder)
 
-Expand exploration beyond the previous tasks. Launch additional `Explore` subagents to understand:
-- The overall architecture of affected systems and modules
-- Existing conventions, patterns, and code style in the affected areas
-- Interfaces, types, and APIs already in place that the Task will interact with
-- Potential edge cases, coupling points, or risks the Task should address
+Before moving to Step 9, verify the document is **≤ 350 total lines** and **≤ 60 fenced
+code lines** (excluding Mermaid). Trim prose or code fences if over budget.
 
-## Step 7 — Gather Version-Matched Technical Documentation
+## Step 9 — Review the Task Document
 
-This step is mandatory whenever the Task involves any library, framework, API, CLI tool, CMS, or external technology.
+Load `task-reviewer` and run it against the newly created Task document, passing the Task
+path and a brief of its goal and parent context. `task-reviewer` verifies contract
+accuracy, deletes any accidental implementation bodies or bloat, and patches findings in
+place.
 
-### 7a — Identify Project Versions
+## Step 10 — Report
 
-Before querying any documentation, identify the **exact versions** of the technologies used in the project. Check:
-- `package.json` (dependencies and devDependencies) for JavaScript/TypeScript projects
-- `pom.xml` or `build.gradle` for Java projects
-- `requirements.txt`, `pyproject.toml`, or `Pipfile` for Python projects
-- `Cargo.toml` for Rust projects
-- `Gemfile` for Ruby projects
-- `composer.json` for PHP projects
-- Any other project-specific dependency manifests
-
-If the project does not pin exact versions (e.g., uses ranges like `^2.0.0`), note the resolved/lock-file version.
-
-### 7b — Query Documentation at the Correct Version
-
-Load the `find-docs` skill and, for each technology the Task will use:
-- Query documentation at the **exact version** the project uses. Do not query for the latest version unless the project actually uses it.
-- If the project uses Java 8, query Java 8 documentation — not Java 21.
-- If the project uses React 17, query React 17 documentation — not React 19.
-- If the project uses an older API version, query that version's docs — not the latest.
-
-Use the version-verified documentation to validate:
-- API signatures, method names, and parameter types used in code examples
-- Configuration syntax and options
-- Deprecated features to avoid
-- Compatible patterns and best practices for the specific version
-
-**Never trust internal knowledge alone for API details, signatures, or configuration options.** Always verify against the version-matched documentation.
-
-## Step 8 — Design the Implementation Architecture
-
-Load the `solid-deep-design` skill and, informed by all the context gathered so far, design the implementation architecture for this task:
-
-- Apply SOLID principles to the design of new modules, classes, and functions
-- Design for deep modules with minimal, stable interfaces
-- Run the `solid-deep-design` **Module Depth Diagnostic** for every new or substantially modified module (Module, Public Interface, Single Responsibility without "and", Seams/Adapters, Deletion Test verdict)
-- Evaluate coupling and cohesion — ensure new code integrates cleanly with existing systems, with no hidden call-order (temporal) coupling between sibling modules and no test-only internals leaked onto public interfaces
-- Plan for testability from the start, keeping domain invariants enforced in production modules (not only in tests)
-- Identify abstractions that serve this task while remaining consistent with the codebase's existing abstraction patterns
-- Consider how the design decisions made here will affect subsequent tasks in the parent's task list
-
-Document the **Module Depth Diagnostic** table, design decisions, trade-offs, and rejected alternatives. These will become part of the Task document's **Implementation Details (Approach)** and **Design Decisions** sections.
-
-## Step 9 — Write the Task Document
-
-Use `documentation-management` to create the Task document. Place it in `documentation/Tasks/current/` following the naming convention:
-```
-[ParentName]-step-[N]-[short-description].md
-```
-
-Follow the complete Task template from `documentation-management` (`references/doc-types/task.md`). Populate every section with thorough, actionable detail:
-
-### Required Sections
-
-| Section | What to Include |
-|---------|----------------|
-| **Tags** | `#task #current`, appropriate complexity tag, parent reference tag |
-| **Parent** | Wiki link to the parent document and parent type (Feature / Bug / Standalone) |
-| **Related Step(s)** | The specific step(s) from the parent this task covers |
-| **Goal** | 1-2 sentences on what this task accomplishes and why |
-| **Parent Context** | Summary of what the parent says about this task — goals, constraints, dependencies, architectural decisions |
-| **Preconditions / Dependencies** | Prior tasks, configurations, or prerequisites that must already exist |
-| **Skills and Documentation Preparation** | Skills reviewed and selected, documentation consulted with version info |
-| **Related Existing Code** | Wiki links and source paths for relevant existing files |
-| **Implementation Details (Approach)** | Strategy, design pattern, component interactions, key decisions, and a **Module Depth Diagnostic** table for new/modified modules — informed by `solid-deep-design` |
-| **Files to Create/Modify** | Checkbox list of every file with its purpose |
-| **Step-by-Step Implementation** | Each step with goal, dependencies, concrete actions, and code examples verified against version-matched docs |
-| **Edge Cases** | For each implementation step, describe edge cases and how they are handled |
-| **Design Decisions** | Each decision with reasoning, trade-offs, and rejected alternatives |
-| **Testing Considerations** | Automatic and manual validation (see Step 10) |
-| **Related Code Explanations** | Wiki links and paths to related files |
-| **Completion Criteria** | Checkbox list of all conditions that must be met for the task to be considered done |
-
-### Code Examples
-
-When including code examples in the **Step-by-Step Implementation** section:
-- Focus examples on **public interfaces, types, seams, and invariants** rather than locking in overly rigid, monolithic procedural helper bodies that prevent clean internal decomposition during execution
-- Use the exact syntax, APIs, and patterns verified against version-matched documentation
-- Match the project's existing code style, conventions, and patterns
-- Show the code in context — not isolated snippets that lack necessary imports or setup
-- Include inline reasoning where it helps explain why a particular approach was chosen
-
-## Step 10 — Define the Test Strategy
-
-Load the `tdd` skill and define the test strategy for this task. Add to the **Testing Considerations** section of the Task document:
-
-### Automatic Validation
-
-Define automatic checks as a checkbox list. These should be commands or tests the developer/agent can run to verify correctness:
-- Unit tests for new functions, methods, or classes
-- Integration tests for component interactions
-- Lint and type-check commands
-- Build verification commands
-- Any project-specific test runners or frameworks
-
-Each checkbox should be a concrete, executable action. Prefer:
-- `[ ] Run \`pytest tests/test_auth.py -v\`` over `[ ] Write tests for auth`
-- `[ ] Run \`npm run typecheck\`` over `[ ] Type check passes`
-
-### Manual Validation
-
-If the Task involves UI, GUI, visual output, or any behavior that cannot be reliably tested programmatically, add a **Manual Validation** subsection with checkboxes for the user to perform.
-
-**Decision rule for automatic vs. manual:**
-- If a UI/GUI test can be implemented **simply** using a testing library already in the project (e.g., React Testing Library, Playwright, Selenium already configured), include it as automatic validation.
-- If implementing a UI/GUI test would require **significant setup** (installing new test frameworks, writing complex selectors, mocking browser APIs), do not attempt it. Instead, document the manual check for the user.
-- For CLI output, logs, or text-based output, prefer automatic validation via stdout/stderr assertions.
-- For visual layout, animations, or complex interactive behavior, prefer manual validation.
-
-Manual validation items should describe exactly what the user should observe or verify:
-- `[ ] Navigate to /dashboard and confirm the new widget renders correctly`
-- `[ ] Verify the error toast appears with the correct message when submitting an empty form`
-- `[ ] Confirm the button changes to a loading state during form submission`
-
-## Step 11 — Review the Task Document
-
-Load the `task-reviewer` skill and execute its workflow against the newly created Task document. Pass it:
-- The path to the new Task document.
-- A brief of what the Task is trying to accomplish and its parent context.
-
-The `task-reviewer` will analyze the Task document, identify findings, and autonomously patch them — from most critical to lowest severity. It will return:
-- Confirmation that the review is complete
-- A summary table of all findings patched
-
-No further action is needed after the review. The Task document is now reviewed, patched, and ready for execution.
-
-## Step 12 — Report to the User
-
-Present the final output:
-
-1. **Confirmation**: A brief statement that the Task document has been created and reviewed.
-
-2. **Document path**: The path to the new Task document.
-
-3. **Task summary**: 2-3 sentences describing what the Task covers.
-
-4. **Previous tasks analyzed**: List the previous Task documents that were analyzed (if any).
-
-5. **Review findings table**: The summary table from `task-reviewer` showing findings that were patched during review:
-   | # | Finding | Severity | Solution Applied |
-   |---|---------|----------|------------------|
-   | 1 | ... | 🔴 / 🟠 / 🟡 / 🟢 | ... |
-
-6. **Manual validation notice**: If the Task includes manual validation steps, clearly state this:
-   > **Manual validation required.** This task includes [N] manual validation steps that must be performed by a human. See the "Manual Validation" section in the Task document.
-
-7. **Counts**: Total findings patched by severity level.
+Return:
+1. Task document path.
+2. Total line count and fenced code line count (confirming compliance with `≤ 350` / `≤ 60`).
+3. 2–3 sentence summary of the Task contract.
+4. Summary table of findings patched by `task-reviewer` (with counts by severity).
+5. Manual/visual validation notice if applicable.

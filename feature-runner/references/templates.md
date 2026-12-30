@@ -5,8 +5,9 @@ leave nothing for them to guess.
 
 ## Launch message
 
-The `message` for `t3_thread_launch`. Include the stage overrides line only if there are
-any.
+The `message` for `t3_thread_launch`. Include the `Review mode:` and `Model overrides:`
+lines **only** when the operator set non-default values (never pass frozen defaults from
+`model-roles`).
 
 ```
 Use the task-runner skill. Feature: <Feature document path>. Task: <Task identifier>.
@@ -14,11 +15,12 @@ Use the task-runner skill. Feature: <Feature document path>. Task: <Task identif
 This thread was launched for this task, so you are the runner.
 
 Review rounds: <4, 3 or 2>
-Strategic model: <providerInstanceId/model@effort>
-Tactical model: <providerInstanceId/model@effort>
-Stage overrides: <stage=providerInstanceId/model@effort, ...>
+Review mode: <council | council(round N) | council(all) — include this line only when non-default>
+Model overrides: <tier/role/council overrides — include this line only when operator set overrides>
 
-The operator set the rules below for this run. Where they differ from the skill, they win.
+The operator set the options above and the rules below. Where they differ from
+`task-runner`, they win. Follow `task-runner` for all stage rules, review limits, and the
+Final Verification pass.
 
 How to work with the operator
 - Be brief with the operator: be brilliant, be right, be gone. This applies only to
@@ -27,19 +29,10 @@ How to work with the operator
   architecture decisions you cannot settle yourself, or other very important decisions.
 - Still wait for the operator's verdict when the result has to be judged by eye.
 - If a Task document for this task already exists in the current directory, decide
-  yourself whether to reuse it.
+  yourself whether to reuse it (still check the Contract Size Gate).
 - At the pre-close check, close without asking when the open items are minor, and list
-  them in the report. Ask when a requirement of the task is not met.
-
-Reviews
-- The number of review rounds is a maximum, not a quota. Stop as soon as a review finds
-  nothing, or only nits.
-- After fixing a review's findings, run another round if the review found a real bug in
-  the product code, or if the fixes changed product code. If the fixes touched only tests,
-  comments or documents, check them yourself and stop.
-- Do not under-review. If the last allowed round still calls for another one by that rule,
-  keep going past the maximum. Ask the operator only if the extra rounds are not
-  converging: two of them in a row still find real bugs, or the same bug keeps returning.
+  them in the report. Ask when a requirement of the task is not met or Final Verification
+  surfaces a blocking regression.
 
 Regressions
 - Before committing, the project's existing tests must have run on the final code, using
@@ -58,7 +51,8 @@ Commits
 ## Check prompt
 
 The `prompt` for `schedule_task`. It is also the run's saved state: rewrite the affected
-lines with `schedule_task` and the `scheduledTaskId` whenever something changes.
+lines with `schedule_task` and the `scheduledTaskId` whenever something changes. Store
+only operator overrides — never freeze defaults from `model-roles`.
 
 ```
 feature-runner check. Follow "The check" in the feature-runner skill. If the skill's text
@@ -68,9 +62,8 @@ Feature document: <absolute path; find it by name if it moved>
 Repository: <absolute path>
 Workspace: <project root | worktree path>
 Current task: <Task identifier>, threadId <threadId>
-Strategic model: <providerInstanceId/model@effort>
-Tactical model: <providerInstanceId/model@effort>
-Stage or per-task overrides: <none | list>
+Model overrides: <none | operator tier/role/council overrides, including per-task>
+Review mode: <single | council | council(round N) | council(all) | per-task list>
 Review limits: High 4, Medium 3, anything else 2
 Tasks the operator chose to skip: <none | list>
 Hold: <no | yes, after the current task, and why>

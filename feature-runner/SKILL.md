@@ -1,6 +1,6 @@
 ---
 name: feature-runner
-description: Run every task of a Feature document autonomously, one after the other, each in its own task-runner thread. Shows a table of the tasks with complexity and review limits, launches the first unfinished task, checks every 15 minutes, waits while a task needs the operator, and launches the next task only when the current one is finished and committed. Use this skill when the user says things like "run this feature", "execute all the tasks of documentation/Features/...", "feature-runner <path>", "launch the feature tasks one by one", or asks to pause, resume or continue such a run. For a single task use task-runner; for a run that asks for approval between tasks use task-orchestrator.
+description: Run every task of a Feature document autonomously, one after the other, each in its own task-runner thread. Shows a table of the tasks with complexity and review limits, launches the first unfinished task, checks every 15 minutes, waits while a task needs the operator, and launches the next task only when the current one is finished and committed. Use this skill when the user says things like "run this feature", "execute all the tasks of documentation/Features/...", "feature-runner <path>", "launch the feature tasks one by one", or asks to pause, resume or continue such a run. For a single task use task-runner.
 ---
 
 # Feature Runner
@@ -19,20 +19,25 @@ the code and documents the previous one committed.
 ## Inputs
 
 | Input | Required | Description |
-|-------|----------|-------------|
+|---|---|---|
 | **Feature document path** | Yes | The Feature with the ordered task list. Ask once if it is missing. |
-| **Models** | No | Strategic model, tactical model, or a stage override, for the whole run or for one task ("use Sonnet as tactical for Task 5"). |
+| **Model overrides** | No | Any tier override (`strategic`, `builder`, `operational`, legacy `tactical`), role override (e.g. "use Opus medium for executor on Task 5"), or council override, for the whole run or one task. |
+| **Review mode** | No | `single` (default) or `council` (for the whole run or specific tasks, e.g. "use council review for Task 4"). |
 | **Review limits** | No | Default: High 4, Medium 3, anything else 2. |
 | **Check interval** | No | Default: 15 minutes. |
 
 Invoking this skill authorises the launches and the recurring check. If the operator asks
 only for the table, give the table and stop.
 
-**Default models** are the ones in the `Stage models` section of the `task-runner` skill
-(`../task-runner/SKILL.md`). Read them there, so that there is one place to change them.
-Match informal model names the way that section describes, and confirm with
-`orchestrator_capabilities` that each model and effort exists. If one does not, stop and
-say which. Never substitute another model.
+**Default models and roles** live in the **`model-roles`** skill (`../model-roles/SKILL.md`).
+Re-read `model-roles` from disk before each task launch to resolve the `runner` model for
+`t3_thread_launch` and validate any operator overrides against `orchestrator_capabilities`.
+If a requested model or effort does not exist, stop and say which. Never substitute another
+model.
+
+**Never freeze defaults into launch messages or the check prompt.** Pass only the
+operator's overrides (model overrides and non-default review mode) so any update to
+`model-roles` takes effect automatically on the next task launch.
 
 T3 tools are deferred: load them with `ToolSearch` before the first use.
 
@@ -50,7 +55,8 @@ Show every task, including sub-tasks such as 4b, numbered as the Feature numbers
 | 1 | A few words | Low | 2 | Done |
 | 2 | A few words | High | 4 | Next |
 
-Above the table, state the models in one line. Below it, name any tasks that will
+Above the table, state the active model setup (from `model-roles` plus any overrides) and
+the review mode (`single` or `council`) in one line. Below it, name any tasks that will
 probably need the operator (a verdict on videos, a decision the Feature reserves for
 them).
 
@@ -76,8 +82,8 @@ Call `schedule_task` with `bindToCurrentThread: true`,
 `references/templates.md`. Then update it once with its own `scheduledTaskId` filled in.
 
 The prompt carries the run's state, because this conversation may be summarised before the
-run ends. **Update it whenever that state changes**: a new task launched, a model changed,
-a hold set or lifted.
+run ends. **Update it whenever that state changes**: a new task launched, an override or
+review mode changed, a hold set or lifted.
 
 Tell the operator which task is running, with its thread `link`, and that checks run every
 15 minutes. Then end the turn.
@@ -87,17 +93,20 @@ Tell the operator which task is running, with its thread `link`, and that checks
 1. **Make sure it has no thread yet.** Search with `t3_thread_search`. Task numbers repeat
    between Features, so a match counts only if its first message names this Feature
    document. If a live thread for this task exists, follow that one instead.
-2. **Launch** with `t3_thread_launch`:
+2. **Re-read `model-roles` from disk** and resolve the `runner` model (applying any
+   operator overrides for this run or this specific task).
+3. **Launch** with `t3_thread_launch`:
    - `title`: `<Task identifier> — <task title>`
-   - `modelSelection`: the strategic model and effort, or the `runner` override
-   - `message`: the *Launch message* from `references/templates.md`, filled in
+   - `modelSelection`: the resolved `runner` model and effort
+   - `message`: the *Launch message* from `references/templates.md`, filled in (including
+     only the operator's overrides and non-default review mode)
    - `clientRequestId`: `feature-runner-<feature-slug>-<task-identifier>`, so a repeated
      call cannot create a second thread. Add `-retry-<n>` only for a relaunch the operator
      asked for.
    - `workspaceStrategy`: omit it to use the project root. If the Feature work lives in a
      worktree, use `{ type: "existing_worktree", worktreePath: <path> }`.
    - `projectId`: only when the Feature belongs to a different project than this thread.
-3. If the launch fails, report the error and stop.
+4. If the launch fails, report the error and stop.
 
 ## The check
 
@@ -149,7 +158,7 @@ If a hold is set, do not launch: see "Pause and resume". Otherwise launch the ta
 the check prompt, and report briefly:
 
 - what the finished task achieved, and its commit;
-- how many reviews ran out of the maximum, and what they found;
+- how many reviews ran out of the maximum, the review mode, and what they found;
 - anything left open, especially what later tasks must handle;
 - the new thread's `link`, with its complexity and maximum reviews;
 - the updated table of remaining tasks, pointing out any that were added or changed.
@@ -169,8 +178,8 @@ decision.
 - **Resume:** clear `Hold`, enable the check, and run a check immediately.
 - **Stop:** delete the scheduled check, and say whether a task thread is still running.
 
-Changes the operator makes mid-run (models, review limits, interval, a task to skip) go
-into the check prompt and apply from the next launch.
+Changes the operator makes mid-run (model overrides, review mode, review limits, interval,
+a task to skip) go into the check prompt and apply from the next launch.
 
 ## Talking to the operator
 

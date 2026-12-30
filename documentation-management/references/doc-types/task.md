@@ -5,15 +5,28 @@
 
 ### What This Document Is
 
-A Task document is a deeply detailed implementation plan. It is the actual document a developer or AI agent will execute to modify the codebase.
+A Task document is a **lean treasure-map contract and durable history record** for one
+implementation step (or a small grouped set of closely related steps). It applies equally
+to **code tasks** and **non-code tasks** (3D models, textures, Unity scenes, audio, docs,
+configuration).
 
-Use a Task to expand one implementation step, or a small grouped set of closely related steps, into actionable code-level work. It should contain the full detail needed to perform the work: the goal, parent context, selected skills, current documentation, affected files, implementation steps, design decisions, validation plan, and completion criteria.
+- **Before execution (Contract):** defines the goal, parent links, constraints, non-goals,
+  deliverables, public contract (interfaces/invariants for code, or technical/art specs for
+  assets), risks/edge cases, and acceptance evidence — **never** full implementation bodies
+  or full test suites.
+- **After execution (History):** the builder fills in `## Outcome` (what was actually built,
+  final paths/artifacts, and any deviations from the contract), so `documentation/Tasks/done/`
+  stays a concise, human-readable history of everything built in the project.
 
-Most Tasks come from a parent Feature or Bug. Read the parent document before creating the Task so the Task reflects the real goal, constraints, dependencies, and architectural intent behind the work. If a Task has no parent, make that explicit and include the missing context inside the Task itself.
+**Size budget:** keep Task documents **≤ 350 total lines** and **≤ 60 lines inside fenced
+code blocks** (excluding Mermaid diagrams). Show only public interfaces, types, key
+signatures, or compact data shapes — never full function bodies, full test files, or
+`git apply` patches.
 
-When creating a Task, review the available skills and explicitly select the ones that apply. When Context7 is available, use it to gather up-to-date documentation for the relevant libraries, frameworks, APIs, or tools. If technology-specific skills exist for the stack, use them during task creation.
-
-At the end of the Task, define clear completion criteria. Prefer automatic verification when possible. When manual testing is required, document the manual checks for the user and do not attempt to execute those manual tests on the user's behalf.
+Most Tasks come from a parent Feature or Bug. Read the parent document before creating the
+Task and link the exact parent sections so the builder can open them if any detail needs
+clarification. If a Task has no parent, make that explicit and include the missing context
+directly.
 
 ### Naming Convention
 `[ParentName]-step-[N]-[short-description].md`
@@ -26,6 +39,7 @@ If a task covers multiple closely related steps, use the first covered step numb
 Examples:
 - `Implement-Idempotency-step-2-1-IdempotencyManager.md`
 - `OAuth2-Login-step-1-2-Configure-Dependencies.md`
+- `Hero-Assets-step-1-1-Goblin-3D-Model.md`
 - `Auth-task-session-cleanup.md`
 
 ### Required Tags
@@ -39,7 +53,8 @@ Examples:
 
 ### Scope Rule
 
-A task file documents ONLY the specific implementation step, or grouped set of closely related steps, that it addresses. It should not include implementation details for unrelated work — only the work needed to execute this task, plus brief forward/backward references for context.
+A task file documents ONLY the specific step (or closely related group of steps) it covers.
+State non-goals explicitly so the builder does not drift into adjacent tasks.
 
 ### Template
 
@@ -58,118 +73,95 @@ A task file documents ONLY the specific implementation step, or grouped set of c
 
 ## Goal
 
-[1-2 sentences: what this task accomplishes and why it's needed]
+[1-3 sentences: what this task delivers and why it matters]
 
 ---
 
-## Parent Context
+## Parent Links & Context
 
-[Summarize what the parent says about this task — the goal, constraints, dependencies, architectural decisions, and why this work exists. If there is no parent, explain that context directly here.]
-
----
-
-## Preconditions / Dependencies
-
-- [Prior task, boilerplate, config, or prerequisite that must already exist]
-- [Constraint, assumption, or dependency to keep in mind]
+- **Parent sections:** [Exact section headings / anchors in the parent doc to consult if ambiguous]
+- **Preconditions / dependencies:** [Prior tasks, configs, or assets that must already exist]
+- **Related existing code / assets:** `src/path/to/File.ext:line` or `Assets/Path/Asset.ext` — [why it matters]
 
 ---
 
-## Skills and Documentation Preparation
+## Constraints & Non-Goals
 
-### Skills Reviewed
-
-- [Skill Name] — [Selected / Not needed] — [reason]
-- [Skill Name] — [Selected / Not needed] — [reason]
-
-### Documentation Reviewed
-
-- Context7: [Library / framework / tool] — [what was reviewed and why]
-- [Official doc / API reference / external source] — [what was reviewed and why]
-
-### Related Existing Code
-
-- [[RelatedFile-ext]] — [why it matters]
-- `src/path/to/File.ext:line` — [relevant location]
+- **Constraints:** [ADRs, runtime/engine limits, dependency-direction rules, style or format rules]
+- **Non-Goals:** [What this task deliberately does NOT build or change]
+- **Skills & version-checked docs:** [Selected skills; external library/tool docs checked when unfamiliar or version-sensitive]
 
 ---
 
-## Implementation Details
+## Deliverables
 
-### Approach
-
-[Strategy, design pattern, component interactions, key decisions]
-
-### Files to Create/Modify
-
-- [ ] `src/path/to/File.ext` — [[File-ext]] — purpose in this task
+- [ ] `path/to/file-or-asset` — [purpose: module, test suite, 3D mesh, prefab, scene, doc, etc.]
 
 ---
 
-## Step-by-Step Implementation
+## Contract
 
-### Step 1: [Title]
+<!-- For CODE tasks: public interfaces/types (short signatures only, <= 60 fenced lines total),
+     Module Depth Diagnostic table, domain invariants, exact rule values, and key design decisions.
+     For NON-CODE tasks (e.g. 3D models, UI art, Unity scenes): asset specs such as poly budget,
+     scale, pivot, rig/UV/material/texture specs, naming, and export format.
+     NEVER paste full function implementations, full test files, or throwaway-build patches. -->
 
-**Goal:** [What this step accomplishes]
-**Dependencies:** [What must already exist before this step, or None]
+### Interface / Specification
 
-- [ ] [Concrete implementation action]
-- [ ] [Concrete implementation action or verification]
+[Compact signatures, invariants, exact rule values, OR non-code asset specification]
 
-**Why this step is critical:**
-[Explanation of its role in the larger architecture]
+### Module Depth Diagnostic *(code tasks with new or substantially modified modules)*
 
-#### Implementation
+| Module | Public Interface | Single Responsibility | Seams / Adapters | Deletion Test |
+|---|---|---|---|---|
+| `path/module` | [1-3 entry points] | [one sentence, no "and"] | [adapters or None] | [verdict] |
 
-```[language]
-// Code example with inline comments
-```
+### Design Decisions
 
-#### Edge Cases
-1. **Case:** [description] — [how it's handled]
-
----
-
-## Design Decisions
-
-**Decision 1:** [What was decided]
-- **Why:** [Technical reasoning and trade-offs]
-- **Alternatives considered:** [What else was evaluated and why it was rejected]
+- **[Decision]:** [What was chosen, why, and the main rejected alternative]
 
 ---
 
-## Testing Considerations
+## Risks & Edge Cases
+
+1. **[Case / Risk]:** [Concrete scenario] — [required behaviour or mitigation]
+
+---
+
+## Acceptance Evidence
 
 ### Automatic Validation
 
-- [ ] [Automated test, lint, build, or verification command]
-- [ ] [Another automated check]
+- [ ] `[Exact runnable command — tests, lint, typecheck, build, or asset check]`
 
-### Manual Validation
+### Manual / Visual Validation *(only when needed)*
 
-- [ ] [Manual test for the user to perform]
-- [ ] [Another manual check for the user if needed]
-
-**Rule:** Run automatic checks when possible. If validation requires manual testing, document the steps here for the user and do not attempt to execute those manual tests yourself.
-
----
-
-## Related Code Explanations
-
-- [[RelatedFile-ext]] — [specific relationship]
-- `src/path/to/File.ext:line` — [relevant detail]
+- [ ] `[Exact behaviour, visual check, or Play Mode / browser clip for operator verdict]`
 
 ---
 
 ## Completion Criteria
 
-- [ ] Parent document reviewed and reflected accurately in this task
-- [ ] Relevant skills reviewed and selected for this task
-- [ ] Up-to-date documentation reviewed for the affected technologies
-- [ ] All files created/modified as specified
-- [ ] All implementation steps checked off
-- [ ] Automatic validation passes
-- [ ] Manual validation steps documented for the user when needed
-- [ ] Code explanation files updated (if new files created)
-- [ ] Parent bug/feature step marked complete, or standalone task status updated appropriately
+- [ ] All deliverables created/modified matching the Contract
+- [ ] All automatic validations pass
+- [ ] Manual / visual validation passed (or explicitly marked for operator verdict)
+- [ ] `## Outcome` filled in with what was actually built and any deviations
+- [ ] Parent document step updated
+
+---
+
+## Outcome
+
+<!-- Filled in by the builder upon completion so Tasks/done/ remains a true history. -->
+
+- **What was built:** [2-4 sentences summarizing the actual implementation or asset produced]
+- **Final deliverables:** [Actual paths created/modified]
+- **Deviations from contract:** [None, or what changed during execution and why]
+
+---
+
+## Post-Review Notes
+
+<!-- Open findings, objections, or nits recorded during review/close. -->
 ```

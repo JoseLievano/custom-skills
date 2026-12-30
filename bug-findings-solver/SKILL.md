@@ -29,9 +29,10 @@ read → finders in parallel → check their claims → two best solutions → d
 **Manual** means the user chooses the solution. **Automatic** means you choose it, without
 asking. Use automatic only when the user or the launch message says so.
 
-Work in the thread where the skill was invoked. If the user asks for a new thread, launch
-one with `t3_thread_launch` on `claudeAgent/claude-opus-5-6@high` (or the model they name),
-pass on the inputs and the user's own words, reply with its `link`, and stop.
+Work in the thread where the skill was invoked. If the user asks for a new thread, load
+`model-roles` to resolve the `solver` model (or the model they name), launch a thread with
+`t3_thread_launch`, pass on the inputs and the user's own words, reply with its `link`,
+and stop.
 
 ## When not to use it
 
@@ -41,38 +42,11 @@ pass on the inputs and the user's own words, reply with its `link`, and stop.
 
 ## Finders
 
-Default finders, written as `providerInstanceId/model@effort`:
-
-| # | Finder |
-|---|--------|
-| 1 | `antigravity/gemini-4-neon@high` |
-| 2 | `opencode/opencode-go/muse-ember-1.1@max` |
-| 3 | `claudeAgent/claude-opus-5-6@high` |
-
-This is the only place the defaults are defined. `bug-findings-runner` reads them here.
-
-**Changing them.** The user can use any number of finders, one or more:
-
-- "add DeepSeek Pro" → the defaults plus that one.
-- "without Gemini" → the defaults minus that one.
-- "only Opus and Muse", or a full list → exactly that list.
-
-Users name models informally. Match the name with `orchestrator_capabilities` (use its
-`search`). If several entries match, ask once which one; in automatic mode, stop as
-BLOCKED instead. If no effort is given, use the effort the table has for that model;
-otherwise `high`, or the model's default if it has no `high`.
-
-**Mapping to `delegate_task`.** `providerInstanceId` is the part before the first `/`,
-`model` is the rest up to `@`, and the effort goes into `target.options` under the option
-id that `orchestrator_capabilities` lists for the model: `effort` for `claudeAgent`,
-`variant` for `opencode`, `thought_level` for `antigravity`, `reasoningEffort` for `codex`.
-
-```
-opencode/opencode-go/muse-ember-1.1@max
-→ target: { providerInstanceId: "opencode",
-            model: "opencode-go/muse-ember-1.1",
-            options: { variant: "max" } }
-```
+Load the **`model-roles`** skill and resolve the **`finders`** role (the `council` model
+list), applying any user overrides (`"add <model>"`, `"without <model>"`, or an explicit
+list) according to `model-roles`. Validate every resolved model and effort with
+`orchestrator_capabilities` once per thread, and map them to `delegate_task` using the
+option IDs `orchestrator_capabilities` reports.
 
 **When a finder is unavailable or fails.** Never replace it with another model. Start the
 same one once more. If it fails again:
@@ -85,6 +59,7 @@ same one once more. If it fails again:
 
 | Priority | Skill | Purpose |
 |----------|-------|---------|
+| BLOCKER | `model-roles` | Resolve the `solver` and `finders` (`council`) models and effort mapping. |
 | BLOCKER | `documentation-management` | Document structures, statuses and folders. |
 | BLOCKER | `solid-deep-design` | Judging architecture, module depth, seams and overengineering. |
 | REQUIRED | `memory-bank` | Project context from `documentation/Memory/`. |

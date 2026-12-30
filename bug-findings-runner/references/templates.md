@@ -5,9 +5,9 @@ leave nothing for them to guess.
 
 ## Launch message
 
-The `message` for `t3_thread_launch`. Always write the full finder list, even when it is the
-default one, so that every thread uses exactly what this run was set to. Include the
-constraints line only if there are any.
+The `message` for `t3_thread_launch`. Include the `Finders override:` line **only** when
+the user overrode the default council (otherwise `bug-findings-solver` resolves `finders`
+fresh from `model-roles`). Include the constraints line only if there are any.
 
 ```
 Use the bug-findings-solver skill in automatic mode on one finding.
@@ -18,9 +18,7 @@ Repository: <absolute path> (branch <branch>)
 Bug Report: <absolute path>
 Parent document: <absolute path>
 Finding: <number>, "<title>" (<severity>)
-Finders, exactly these:
-- <providerInstanceId/model@effort>
-- <providerInstanceId/model@effort>
+Finders override: <user finder override or explicit list — omit if default>
 Constraints from the user for this run: <list>
 
 Reminders
@@ -50,8 +48,8 @@ Parent document: <absolute path; find it by name if it moved>
 Repository: <absolute path>
 Workspace: <project root | worktree path>
 Current finding: <number>, threadId <threadId>
-Solver model: <providerInstanceId/model@effort>
-Finders from the next launch on: <full list of providerInstanceId/model@effort>
+Solver override: <none | providerInstanceId/model@effort>
+Finders override from the next launch on: <none | user finder override or explicit list>
 Constraints from the user: <none | list>
 Findings the user chose to skip: <none | list>
 Hold: <no | yes, after the current finding, and why>
