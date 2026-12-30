@@ -1,19 +1,22 @@
 # Templates
 
-Fill in every `<placeholder>`. Task threads and scheduled checks see only this text, so
+Fill in every `<placeholder>`. Task threads and scheduled watchdogs see only this text, so
 leave nothing for them to guess.
 
 ## Launch message
 
-The `message` for `t3_thread_launch`. Include the `Review mode:` and `Model overrides:`
-lines **only** when the operator set non-default values (never pass frozen defaults from
-`model-roles`).
+The `message` for `t3_thread_launch`. Always include `Supervisor thread:` and
+`Scheduled task id:` so the task thread can send event-driven callbacks. Include
+`Review mode:` and `Model overrides:` **only** when the operator set non-default values
+(never pass frozen defaults from `model-roles`).
 
 ```
 Use the task-runner skill. Feature: <Feature document path>. Task: <Task identifier>.
 
 This thread was launched for this task, so you are the runner.
 
+Supervisor thread: <feature-runner threadId>
+Scheduled task id: <scheduledTaskId>
 Review rounds: <4, 3 or 2>
 Review mode: <council | council(round N) | council(all) — include this line only when non-default>
 Model overrides: <tier/role/council overrides — include this line only when operator set overrides>
@@ -50,9 +53,10 @@ Commits
 
 ## Check prompt
 
-The `prompt` for `schedule_task`. It is also the run's saved state: rewrite the affected
-lines with `schedule_task` and the `scheduledTaskId` whenever something changes. Store
-only operator overrides — never freeze defaults from `model-roles`.
+The `prompt` for `schedule_task` (`freshSession: true`). It is the run's **single source
+of truth** for state across fresh watchdog sessions and callbacks: rewrite the affected
+lines with `schedule_task` and the `scheduledTaskId` immediately whenever something
+changes. Store only operator overrides — never freeze defaults from `model-roles`.
 
 ```
 feature-runner check. Follow "The check" in the feature-runner skill. If the skill's text
@@ -61,11 +65,15 @@ is not in your context, load it with the Skill tool first. Do not start a new ru
 Feature document: <absolute path; find it by name if it moved>
 Repository: <absolute path>
 Workspace: <project root | worktree path>
-Current task: <Task identifier>, threadId <threadId>
+Supervisor thread: <feature-runner threadId>
+Current task: <Task identifier | pending>, threadId <threadId | pending>
 Model overrides: <none | operator tier/role/council overrides, including per-task>
 Review mode: <single | council | council(round N) | council(all) | per-task list>
 Review limits: High 4, Medium 3, anything else 2
+Active interval: <45m (2700000) | custom (<ms>)>
+Watchdog: <active | waiting (4h)>
 Tasks the operator chose to skip: <none | list>
+Notes to carry forward: <none | operator instructions, extra launch text, open items for later tasks>
 Hold: <no | yes, after the current task, and why>
 Scheduled task id: <scheduledTaskId>
 ```

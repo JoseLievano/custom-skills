@@ -35,13 +35,15 @@ directly rather than spawning a Fixer delegate.
 | **Review rounds** | No | Maximum review-and-fix rounds (whole number ≥ 1, e.g. `review-rounds=2`). **Default: 1.** |
 | **Review mode** | No | `single` (default) or `council` (Round 1 only unless specific rounds or `"all rounds"` are named; e.g. `review=council`, `review=council(round 2)`, `review=council(all)`). Final Verification always uses `reviewer-verify`. |
 | **Model overrides** | No | Any tier override (`strategic`, `builder`, `operational`, legacy `tactical`), role override (e.g. `executor=...`, `reviewer-correctness=...`), or council override (`add ...`, `without ...`, `only ...` — a `reviewer-council` override implies `review=council`). |
+| **Supervisor thread / Scheduled task id** | No | Passed automatically when launched by `feature-runner`, so this thread can send event-driven callbacks (`done`, `needs-operator`, `resumed`, `failed`). Omit for standalone runs. |
 
 **Never ask for the number of review rounds or review mode.** If omitted, default to `1`
 round and `single` review mode without asking. If the round count is vague ("a few"), use
 `1` and note it in the closing report.
 
-If the Feature path or task identifier is missing, ask the operator once. If the Feature
-cannot be read or the task does not exist in it, stop and report.
+If the Feature path or task identifier is missing, ask the operator once (or stop per
+Failure Policy if supervised). If the Feature cannot be read or the task does not exist in
+it, stop (see Failure Policy).
 
 ## Resolving Models
 
@@ -78,6 +80,33 @@ statement, not a question, before the first delegate, and repeat it in the closi
   knows, so every brief names `TASK_DOC` and `FEATURE_PATH`. Brief templates live in
   `references/delegate-briefs.md` — **read it before Step 2.**
 - No delegate commits, pushes, or moves the Task document. Those belong to Step 8.
+
+## Supervisor Callbacks (Only When Launched by `feature-runner`)
+
+If the launch message provided `Supervisor thread: <supervisorId>` and
+`Scheduled task id: <scheduledTaskId>`, notify the supervisor immediately on four events
+using `t3_thread_send` (skip this section entirely on standalone runs):
+
+- `threadId`: `<supervisorId>`
+- `mode`: `"queue"` (never `"auto"` or `"steer"`)
+- `freshContext`: `true`
+- `clientRequestId`: `callback-<feature-slug>-<task-id>-<event>-<seq>` where `<seq>` starts
+  at `1` and increments by `1` on every callback this thread sends (so a second question
+  or verdict is never deduplicated away).
+- `message`:
+  `Load the feature-runner skill, call list_scheduled_tasks with scheduledTaskId "<scheduledTaskId>" to read the current run state, and run one check. Event: <event> for Task <task-id> (<one-line summary>).`
+
+Send on these exact events:
+1. **`needs-operator`** — right before ending your turn to wait for the operator (verdict
+   video in Step 7, pre-close approval in Step 8.1, or any question requiring operator input).
+2. **`resumed`** — on the first turn after the operator replies directly in this thread
+   (so the supervisor restores its normal watchdog interval).
+3. **`done`** — right after Step 8 commits and right before posting Step 9's final report
+   (the supervisor briefly waits for your closing turn to finish before verifying the repo).
+4. **`failed`** — immediately upon hitting the Failure policy before ending the turn.
+
+If `t3_thread_send` fails, note the error in your message and continue; the supervisor's
+backup watchdog will still catch the state.
 
 ## Loading a Skill
 
@@ -165,7 +194,7 @@ The script checks structure and code-dump limits deterministically:
 - **Otherwise on failure:** reject once (`gate_retries = 1`). Dispatch a **new** `creator`
   delegate with the script's exact output and offending ranges, instructing it to strip
   implementation code back to a contract. Re-run the script after it returns. If the second
-  attempt still fails (without a valid pure-contract waiver), stop and ask the operator.
+  attempt still fails (without a valid pure-contract waiver), stop (see Failure Policy).
 
 Extract from the verified Task document:
 
@@ -277,11 +306,13 @@ the operator said `no`, skip Step 7 and list those items as unticked in the clos
 1. Dispatch the **`recorder`** role (`role: "test"`) with the *Record videos* brief, saving
    clips **outside the repository** under `${TMPDIR:-/tmp}/task-runner/<task-slug>/`.
 2. Show each video/screenshot inline (Markdown image syntax with the absolute path), what
-   it demonstrates, and which Task item it covers. Ask for the verdict in plain text and
-   **wait**.
-3. Approved items get ticked in Step 8. On rejection, do not close; report the operator's
-   notes and ask whether to run a `fixer` delegate with that feedback and record again, or
-   leave the task open in `current/`.
+   it demonstrates, and which Task item it covers. Ask for the verdict in plain text,
+   send a `needs-operator` supervisor callback if supervised, and **wait**.
+3. When the operator replies in this thread, send a `resumed` supervisor callback (if
+   supervised). Approved items get ticked in Step 8. On rejection, do not close; report the
+   operator's notes and ask whether to run a `fixer` delegate with that feedback and record
+   again, or leave the task open in `current/` (sending another `needs-operator` callback
+   with the next sequence number if waiting again).
 
 ### Step 8 — Close
 
@@ -289,7 +320,8 @@ the operator said `no`, skip Step 7 and list those items as unticked in the clos
    the executor, updated if fixes changed deliverables) and list every item that will stay
    unticked (unfinished criteria, failed manual checks, skipped verdict items, `not fixed`
    findings, unresolved Final Verification `blocking` findings). If anything substantive is
-   missing or unmet, tell the operator and wait for go-ahead before moving anything.
+   missing or unmet, tell the operator, send a `needs-operator` supervisor callback if
+   supervised, and wait for go-ahead before moving anything (send `resumed` when they reply).
 2. **Tick the Task document.** Tick only criteria verified with evidence or operator
    approval. Record any open findings, objections, or nits under `## Post-Review Notes`.
 3. **Move the Task document** from `current/` to `done/` using `git mv` when tracked, and
@@ -312,6 +344,9 @@ the operator said `no`, skip Step 7 and list those items as unticked in the clos
    - Never push.
 
 ### Step 9 — Report
+
+If supervised, send the `done` callback (naming the commit SHA) right before returning your
+closing report so the supervisor wakes up as soon as this turn ends.
 
 Return:
 
@@ -338,9 +373,10 @@ Return:
 
 ## Failure Policy
 
-Stop, leave `TASK_DOC` in `current/`, commit nothing, and report what finished and what did
-not when:
+Stop, leave `TASK_DOC` in `current/`, commit nothing, send a `failed` supervisor callback
+if supervised, and report what finished and what did not when:
 
+- The Feature document cannot be read, or the requested task does not exist in it.
 - Any needed role model fails preflight validation, any non-council role model becomes
   unavailable, or `delegate_task` is absent.
 - The creator fails to produce a Task document, or fails the Contract Gate twice without

@@ -25,6 +25,7 @@ read → finders in parallel → check their claims → two best solutions → d
 | **Parent document path** | No | The Feature, Task, ADR, or doc that was reviewed. If missing, infer it from the report's parent or source fields, its links, or its title. Ask once only if several candidates are plausible. |
 | **Mode** | No | `manual` (default) or `automatic`. |
 | **Finders** | No | Add, remove, or replace finder models. See "Finders". |
+| **Supervisor thread / Scheduled task id** | No | Passed automatically when launched by `bug-findings-runner`, so this thread can send event-driven callbacks (`done`, `blocked`, `needs-operator`, `resumed`). Omit for standalone runs. |
 
 **Manual** means the user chooses the solution. **Automatic** means you choose it, without
 asking. Use automatic only when the user or the launch message says so.
@@ -74,6 +75,33 @@ automatic mode continues and names it in the final message.
 T3 tools are deferred: load them with `ToolSearch` before the first use. The finders need
 `delegate_task`, because they run on several providers. If it does not exist in this
 harness, stop and say so. Do not fall back to native subagents.
+
+## Supervisor Callbacks (Only When Launched by `bug-findings-runner`)
+
+If the launch message provided `Supervisor thread: <supervisorId>` and
+`Scheduled task id: <scheduledTaskId>`, notify the supervisor immediately via
+`t3_thread_send` (skip this section entirely on standalone runs):
+
+- `threadId`: `<supervisorId>`
+- `mode`: `"queue"` (never `"auto"` or `"steer"`)
+- `freshContext`: `true`
+- `clientRequestId`: `callback-<report-slug>-finding-<N>-<event>-<seq>` with incrementing
+  `<seq>` starting at `1` on every callback this thread sends.
+- `message`:
+  `Load the bug-findings-runner skill, call list_scheduled_tasks with scheduledTaskId "<scheduledTaskId>" to read the current run state, and run one check. Event: <event> for Finding <N> (<one-line summary>).`
+
+Events:
+1. **`done`** — right after Step 7 commits and **before** settling (Step 8).
+2. **`blocked`** — **in automatic mode, ANY stop before Step 7's commit** (missing or
+   ambiguous model, unavailable `BLOCKER` skill or missing `delegate_task`, finder edited
+   files, fewer than 2 finder reports, or unable to decide responsibly) is `BLOCKED:`: undo
+   any document edits, send `blocked`, do **not** settle, start your final message with
+   `BLOCKED:` and the reason, and end the turn.
+3. **`needs-operator`** — right before ending your turn whenever pausing for user input.
+4. **`resumed`** — on the first turn after the user replies directly in this thread.
+
+If `t3_thread_send` fails, note the error in your final message and continue; the
+supervisor's backup watchdog will still catch the state.
 
 ## Workflow
 
@@ -195,7 +223,8 @@ If you cannot decide responsibly, stop as **BLOCKED**: for example, every good s
 breaks a decision the user made, there are not enough finder reports, or the choice is a
 matter of taste or scope that only the user can settle. Do not record or commit a guess.
 Leave the finding Pending, undo any edits you made to the documents, do not settle the
-thread, and start the final message with `BLOCKED:` and the reason.
+thread, send a `blocked` supervisor callback if supervised, and start the final message
+with `BLOCKED:` and the reason.
 
 ### 6. Record the decision
 
@@ -247,11 +276,15 @@ push.
 
 ### 8. Finish
 
+If supervised, send the **`done`** callback (see "Supervisor Callbacks") right after Step 7
+commits and **before** settling.
+
 Send a short final message: the problem, the two solutions, the decision and why, what
 changes for the user, what was not verified, the effect on other findings, and the commit
 hash.
 
-- **Automatic mode:** then settle this thread with `t3_thread_organize` (`action: "settle"`).
+- **Automatic mode (after `done` commit only — never on `BLOCKED:`):** then settle this
+  thread with `t3_thread_organize` (`action: "settle"`).
 - **Manual mode:** name the next open finding, but do not start it. If none is open, say
   that all findings are decided, and offer to close the Bug Report and move it to `done`.
 
