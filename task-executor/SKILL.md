@@ -47,8 +47,9 @@ in your final report and load the clearly implied skills autonomously.
 
 ### Step 2 — Load Prerequisite & Domain Skills
 
-- **OBLIGATORY:** `memory-bank` (read `context.md`, `brief.md`, and files relevant to this
-  task's subsystem) and `documentation-management`.
+- **OBLIGATORY:** `memory-bank` (follow its tiered Session Start Protocol: Hot Core +
+  mandatory Known Issues title scan + relevant `architecture.md` / `tech.md` sections) and
+  `documentation-management`.
 - **For code tasks:** `solid-deep-design`, `tdd`, and any stack-specific skills matching
   the stack list (e.g., `react-code-organization`, `react-best-practices`,
   `shadcn-component-review`, `unity-mcp-skill`). Load `find-docs` only when consulting an

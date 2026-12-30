@@ -31,7 +31,9 @@ Follow these steps in order. Do not skip steps.
 
 ## Step 1 — Load Context & Domain Language
 
-Load relevant `memory-bank` files and `glossary-management` terms for this task's domain.
+Load the `memory-bank` skill and follow its tiered Session Start Protocol (Hot Core +
+mandatory Known Issues title scan + relevant `architecture.md` / `tech.md` sections), then
+load `glossary-management` terms for this task's domain.
 
 ## Step 2 — Read the Task Document and Its Parent
 

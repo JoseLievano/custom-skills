@@ -78,9 +78,8 @@ Follow these steps in order. Do not skip steps.
 
 ## Step 1 — Load Project Context
 
-Load `memory-bank` and read the active context (`context.md`, `brief.md`) plus the Memory
-Bank files relevant to this task's domain (`architecture.md`, `tech.md`, `known-issues.md`,
-and recent `progress.md` entries).
+Load the `memory-bank` skill and follow its tiered Session Start Protocol (Hot Core +
+mandatory Known Issues title scan + relevant `architecture.md` / `tech.md` sections).
 
 ## Step 2 — Load Domain Language
 

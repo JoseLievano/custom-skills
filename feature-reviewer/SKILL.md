@@ -31,7 +31,7 @@ Follow these steps in order. Do not skip steps.
 
 ## Step 1 — Load Project Context
 
-Load the `memory-bank` skill and read all Memory Bank files to understand:
+Load the `memory-bank` skill and follow its tiered Session Start Protocol (Hot Core + Known Issues title scan + relevant `architecture.md` / `tech.md` sections) to understand:
 - Project architecture and conventions
 - Existing ADRs and design decisions
 - Current system design and module structure

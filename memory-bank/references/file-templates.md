@@ -162,9 +162,11 @@ Most recent entries at top. New entries are prepended — never reorder existing
 
 This file tracks architectural gotchas, systemic patterns, and non-obvious constraints.
 It is NOT a bug tracker — specific bugs belong in `documentation/Bugs/`.
+Start every bullet with a bold short title (`- **Short title:** explanation`) so the
+tiered Memory Bank loader builds a clean 1-line index.
 
 ## Environmental
-<!-- Build system, OS, toolchain, or CI quirks. -->
+<!-- Build system, OS, toolchain, or CI quirks. Example: - **Short title:** details -->
 
 ## Framework / Library behaviors
 <!-- Surprising or non-obvious behaviors in dependencies. -->
