@@ -18,8 +18,8 @@ Tiers are internal to this skill; other skills reference roles, not tiers.
 
 | Tier | Purpose | Default |
 |---|---|---|
-| **Strategic** | High-level planning, architecture, decisions, orchestration | `claudeAgent/claude-opus-5-6@high` |
-| **Builder** | Implementing code, tests, assets, and substantive fixes | `claudeAgent/claude-opus-5-6@high` |
+| **Strategic** | Task contract creation, code & design review, finding decisions | `claudeAgent/claude-opus-5-6@high` |
+| **Builder** | Task orchestration (`task-runner` threads), coding/implementation, and fixes | `claudeAgent/claude-opus-5-6@medium` |
 | **Operational** | Scripted checks, manual UI/editor validation, verdict video recording | `opencode/opencode-go/muse-ember-1.1@max` |
 
 ## Council
@@ -35,30 +35,18 @@ Multi-provider model list used for blind parallel panels (`finders` by default, 
 
 | Role | Source | Default | Used for |
 |---|---|---|---|
-| `runner` | Strategic | `claudeAgent/claude-opus-5-6@high` | Orchestrating a task or feature run |
 | `creator` | Strategic | `claudeAgent/claude-opus-5-6@high` | Authoring the lean Task contract |
+| `reviewer-correctness` | Strategic | `claudeAgent/claude-opus-5-6@high` | Single-model correctness, requirements, and test review |
+| `reviewer-design` | Strategic | `claudeAgent/claude-opus-5-6@high` | Single-model `solid-deep-design` architectural review |
+| `reviewer-verify` | Strategic | `claudeAgent/claude-opus-5-6@high` | Follow-up and Final Verification review |
 | `solver` | Strategic | `claudeAgent/claude-opus-5-6@high` | Synthesizing and deciding a Bug Report finding |
-| `reviewer-correctness` | Strategic (review) | `claudeAgent/claude-opus-5-6@medium` | Single-model correctness, requirements, and test review |
-| `reviewer-design` | Strategic (review) | `claudeAgent/claude-opus-5-6@medium` | Single-model `solid-deep-design` architectural review |
-| `reviewer-verify` | Strategic (review) | `claudeAgent/claude-opus-5-6@medium` | Follow-up and Final Verification review |
-| `executor` | Builder | `claudeAgent/claude-opus-5-6@high` | Implementing the Task contract and writing `Outcome` |
-| `fixer` | Builder | `claudeAgent/claude-opus-5-6@high` | Applying review findings and refactors |
+| `runner` | Builder | `claudeAgent/claude-opus-5-6@medium` | Owning and orchestrating a `task-runner` thread |
+| `executor` | Builder | `claudeAgent/claude-opus-5-6@medium` | Implementing the Task contract and writing `Outcome` |
+| `fixer` | Builder | `claudeAgent/claude-opus-5-6@medium` | Applying review findings and refactors |
 | `validator` | Operational | `opencode/opencode-go/muse-ember-1.1@max` | Performing manual validation checks with evidence |
 | `recorder` | Operational | `opencode/opencode-go/muse-ember-1.1@max` | Recording verdict videos |
 | `finders` | Council | Full `council` list | Blind parallel research for `bug-findings-solver` |
 | `reviewer-council` | Council | Full `council` list | Blind parallel code review when council review is selected |
-
-### Strategic review step-down
-
-Roles marked **Strategic (review)** default to **one effort level below** the resolved
-Strategic tier effort, using the model's own effort values in the order
-`orchestrator_capabilities` lists them (if already at the lowest value, keep it):
-
-- Example: Opus (`low, medium, high, xhigh, max, ultrathink`): `high` → `medium`, `max` → `xhigh`.
-- Example: DeepSeek V4.1 Flash (`low, high, max`): `max` → `high`, `high` → `low`.
-
-A direct role override on a review role (e.g., `reviewer-correctness=...`) uses the exact
-model and effort given, with no step-down.
 
 ## Review Mode Selection
 
@@ -76,12 +64,11 @@ A `reviewer-council` override (such as `"review with Opus and Gemini"`) implies
 
 Precedence is strictly: **role override > tier override > default**.
 
-- **Tier override:** sets every role in that tier (and recalculates Strategic review
-  step-downs when `strategic` changes).
+- **Tier override:** sets every role in that tier directly (no automatic effort step-down).
   - Legacy alias: if the operator names `"tactical"`, apply it to both **Builder** and
     **Operational**.
-- **Role override:** sets one specific role with no step-down (e.g.
-  `executor=claudeAgent/claude-opus-5-6@medium`).
+- **Role override:** sets one specific role directly (e.g.
+  `executor=claudeAgent/claude-opus-5-6@high`).
 - **Council override:** applies to `finders` or `reviewer-council`:
   - `"add <model>"` → default council plus that model.
   - `"without <model>"` → default council minus that model.
